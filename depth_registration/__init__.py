@@ -4,7 +4,7 @@ from .models import MODEL_VERSION, DownloadCancelled, download_model, download_s
 from .device import cuda_available
 from .place import place_folder, place_images, place_readings, read_image
 
-__version__ = "0.5.0"
+__version__ = "1.0.0"
 __all__ = ["MODEL_VERSION", "DownloadCancelled", "cuda_available", "download_model", "download_size", "model_installed", "models_dir",
            "place_folder", "place_images", "place_readings",
            "read_image", "__version__"]

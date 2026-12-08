@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "depth-registration"
-version = "0.5.0"
+version = "1.0.0"
 description = "DEPTH (Damage-robust Estimation of Placement in Three-dimensional Histology): mouse brain sections placed in the 3-D brain atlas (Allen CCFv3), on CPU"
 readme = "README.md"
 requires-python = ">=3.10"

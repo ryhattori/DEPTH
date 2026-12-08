@@ -1,5 +1,5 @@
 ; DEPTH's Windows installer (Inno Setup 6). Built by build_installer.py, which passes the version, the commit and
-; the staging folder:  ISCC /DAppVersion=0.5.0 /DCommit=d2de19a /DStage=<folder> depth.iss
+; the staging folder:  ISCC /DAppVersion=1.0.0 /DCommit=d2de19a /DStage=<folder> depth.iss
 ; Per-user install (no administrator rights) into %LOCALAPPDATA%\Programs\DEPTH. The setup copies uv, DEPTH's wheel
 ; and the pinned package list, then install_env.ps1 builds the Python environment (online).
 
