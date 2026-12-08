@@ -1390,6 +1390,9 @@ connectivity sections at their registered positions. <code>slide_seg.onnx</code>
 separate, smaller residual U-Net trained from scratch on synthetic slides and real slides: per pixel it
 gives tissue, a heatmap of section centres and the offset to the pixel's section centre, so a
 section's pieces vote for one centre however far apart they lie.</p>
+<p>The code that trained both networks, their synthetic-section and synthetic-slide generators and the
+training configurations are in <a href="https://github.com/ryhattori/DEPTH-training">DEPTH-training</a>, for
+retraining or extending them.</p>
 <h2 id="releasing-a-model-maintainers">Releasing a model (maintainers)<a class="headerlink" href="#releasing-a-model-maintainers" title="Permanent link">&para;</a></h2>
 <p>The current weights are in the repository
 (<code>depth_registration/weights/model-v&lt;version&gt;</code>, only the current version's) and are assets of a GitHub

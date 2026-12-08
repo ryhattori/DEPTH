@@ -26,6 +26,10 @@ separate, smaller residual U-Net trained from scratch on synthetic slides and re
 gives tissue, a heatmap of section centres and the offset to the pixel's section centre, so a
 section's pieces vote for one centre however far apart they lie.
 
+The code that trained both networks, their synthetic-section and synthetic-slide generators and the
+training configurations are in [DEPTH-training](https://github.com/ryhattori/DEPTH-training), for
+retraining or extending them.
+
 ## Releasing a model (maintainers)
 
 The current weights are in the repository

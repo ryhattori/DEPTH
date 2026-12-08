@@ -126,6 +126,12 @@ It writes QuickNII / VisuAlign placements. See [The Python library](docs/python_
 [FathomScan](https://github.com/ryhattori/FathomScan), a whole-slide scanning program, installs DEPTH
 and opens this same window straight after a scan.
 
+## Retraining the networks
+
+The training code, the synthetic-section and synthetic-slide generators and the training configurations of the
+networks DEPTH ships are in [DEPTH-training](https://github.com/ryhattori/DEPTH-training). Placing sections needs
+none of it.
+
 ## Licences
 
 - **Code:** GPL-3.0-or-later (`LICENSE`).
