@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+# model files: only the current release's copy in the package (depth_registration/weights)
+*.onnx
+*.npz
+!depth_registration/weights/**
+release/
+tools/docs/out/

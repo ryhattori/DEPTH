@@ -1,0 +1,79 @@
+# The brain in 3D
+
+*Explore in 3D…* rebuilds the brain from every placed section of the series in the atlas's space, on
+a grid of 10-, 20- (the default), 25- or 50-µm cubes, and shows it in the window's *Brain in 3D* tab.
+A series opened again with every section placed opens on that tab by itself.
+
+![The 3D explorer: an original coronal section with the atlas's outlines over a labelled injection, sagittal and horizontal slices through the rebuilt brain, and the brain in 3D with the injected areas picked out in colour](shots/atlas3d.png){ .screenshot }
+
+## How it is rebuilt
+
+Each voxel is filled from the section nearest to it - measured along that
+section's own tilted plane - with what the section shows there.
+
+| *Between sections* | meaning |
+|---|---|
+| *Nearest section* | each section fills the space halfway to its neighbours. Nothing is made up; along the series the resolution is the spacing between sections |
+| *Blended between sections* | the two sections either side are mixed by distance. Smoother, but the space between them is invented |
+
+Either way a section reaches no further than half a spacing past the ends of the series, and a gap of
+more than two spacings (lost sections) is left partly empty. A whole brain at 20 µm takes about
+300 MB a channel; at 10 µm, several times that.
+
+## Exploring
+
+Coronal, sagittal and horizontal views meet at the crosshair: click in any of them to
+move it, and the other two follow. The view in the plane the series was cut in shows the original
+sections themselves - full resolution as you zoom in, with the atlas as registered - and its slider
+steps from section to section. The other two are slices through the rebuilt brain; their sliders (or
+Page Up / Page Down, or Shift and the wheel) move them along. The letters at each view's edges are
+its sides: D and V, A and P, R and L for the animal's right and left.
+
+## Regions
+
+Hovering names the region, reads each channel and says which section filled that point.
+A right-click picks the region out in every view and in 3D; *Region* finds one by name or acronym and
+moves the crosshair into it. Ctrl+right-click (or *Pick several*, ticked) adds a region to those
+picked out - the layers of an area, or CA1, CA3 and the dentate gyrus - and they are shown together.
+The list under it names them: double-click one to go to it, *Take out* drops those selected, *Let go*
+drops them all. *Names* writes the regions' acronyms over every view.
+
+## Positive cells
+
+*Positive cells* marks the positive cells as dots on the views, found and scored as *Cells in* and
+*Positive in* are set under [Measuring and exporting](measuring.md). The list beside it chooses the
+channel: *As ticked* shows the cells positive in all the channels ticked under *Positive in*; a
+channel's name shows the cells positive in that channel alone, whether it is ticked or not.
+
+## Projections
+
+*Views* shows, instead of a slice through the crosshair, every slice along each
+view's axis at once - their mean or their brightest - so an injection's extent shows in all three
+directions. A range for each axis (AP, DV, ML, in the atlas's millimetres) limits the projections to
+a box - one hemisphere, or the slices around an injection. *Whole brain* sets them back.
+
+## The 3D view
+
+The fourth view draws the rebuilt brain on the graphics card: each voxel as opaque
+as it is bright above the *Threshold*, the brain's outline faintly, the regions picked out each in a
+colour, and frames where the three slices are. Drag to turn it and scroll to zoom; *Reset the view*
+goes back. Where 3D cannot be drawn (a remote session without a graphics card, say), the view says so
+and *Open in napari* does it instead.
+
+## Saving
+
+
+| button | what is saved |
+|---|---|
+| *Save…* (in each view's title row) | that view as shown - zoom, colours, outlines, names, regions picked out, crosshair - as PNG or TIFF, drawn again at *Image size* (by default four times the screen's) |
+| *Save the views…* | all four at once, and each slice view's channels as 32-bit TIFFs of the values shown, with `views.json` |
+| *Save the volume…* | a 16-bit TIFF stack per channel (ImageJ's format, with the voxel size, so Fiji opens it to scale), the atlas's labels on the same grid, `volume.json` and `open_in_napari.py` |
+| *Open in napari* | saves the volume to a scratch folder and opens it in napari, run in a Python of its own |
+
+For napari, a `napari-venv` in your home folder is found by itself (or choose its `python` with
+*napari's Python…*). To make one:
+
+```bash
+python -m venv %USERPROFILE%\napari-venv
+%USERPROFILE%\napari-venv\Scripts\pip install "napari[all]" tifffile
+```
