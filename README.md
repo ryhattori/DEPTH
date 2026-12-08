@@ -15,7 +15,7 @@ region, and see the brain rebuilt in 3D. It runs on an ordinary computer: no gra
 
 <img src="docs/figures/workflow.png" width="100%" alt="From images to a measured brain in five steps: open, place, check, measure, 3D">
 
-**The full manual is in [docs](docs/MANUAL.md)**, and in the window: the *Manual* button, or F1.
+**The full manual is [online](https://ryhattori.github.io/DEPTH/)** (the same pages are in [docs](docs/MANUAL.md)), and in the window: the *Manual* button, or F1.
 
 ## Why DEPTH
 
