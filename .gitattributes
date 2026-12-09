@@ -1,0 +1,2 @@
+# the model files are checked byte for byte (models.FILES): never converted
+depth_registration/weights/** -text

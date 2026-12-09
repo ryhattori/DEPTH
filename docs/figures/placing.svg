@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" width="1200" height="500">
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d2a3a"/><stop offset="1" stop-color="#0b1118"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="500" rx="20" fill="url(#ground)"/>
+  <g font-family="Segoe UI, Inter, system-ui, Helvetica Neue, Arial, sans-serif">
+    <text x="40" y="54" font-size="26" font-weight="700" fill="#e6edf3">How a section is placed</text>
+    <text x="40" y="80" font-size="15" fill="#8b949e">What Place all sections does for every section. It runs on the computer's processor; no graphics card is needed.</text>
+<rect x="40" y="110" width="208" height="250" rx="14" fill="#101821" stroke="#2b3847"/>
+<circle cx="68" cy="140" r="15" fill="#4a9eff"/>
+<text x="68" y="145" font-size="14" font-weight="700" fill="#0b1118" text-anchor="middle">1</text>
+<text x="92" y="146" font-size="16" font-weight="700" fill="#e6edf3" text-anchor="start">The image</text>
+<rect x="268" y="110" width="208" height="250" rx="14" fill="#101821" stroke="#2b3847"/>
+<circle cx="296" cy="140" r="15" fill="#4a9eff"/>
+<text x="296" y="145" font-size="14" font-weight="700" fill="#0b1118" text-anchor="middle">2</text>
+<text x="320" y="146" font-size="16" font-weight="700" fill="#e6edf3" text-anchor="start">Read</text>
+<polygon points="264,235 252,228 252,242" fill="#4a9eff"/>
+<rect x="496" y="110" width="208" height="250" rx="14" fill="#101821" stroke="#2b3847"/>
+<circle cx="524" cy="140" r="15" fill="#4a9eff"/>
+<text x="524" y="145" font-size="14" font-weight="700" fill="#0b1118" text-anchor="middle">3</text>
+<text x="548" y="146" font-size="16" font-weight="700" fill="#e6edf3" text-anchor="start">Fit</text>
+<polygon points="492,235 480,228 480,242" fill="#4a9eff"/>
+<rect x="724" y="110" width="208" height="250" rx="14" fill="#101821" stroke="#2b3847"/>
+<circle cx="752" cy="140" r="15" fill="#4a9eff"/>
+<text x="752" y="145" font-size="14" font-weight="700" fill="#0b1118" text-anchor="middle">4</text>
+<text x="776" y="146" font-size="16" font-weight="700" fill="#e6edf3" text-anchor="start">Line up</text>
+<polygon points="720,235 708,228 708,242" fill="#4a9eff"/>
+<rect x="952" y="110" width="208" height="250" rx="14" fill="#101821" stroke="#2b3847"/>
+<circle cx="980" cy="140" r="15" fill="#4a9eff"/>
+<text x="980" y="145" font-size="14" font-weight="700" fill="#0b1118" text-anchor="middle">5</text>
+<text x="1004" y="146" font-size="16" font-weight="700" fill="#e6edf3" text-anchor="start">Snap</text>
+<polygon points="948,235 936,228 936,242" fill="#4a9eff"/>
+<path d="M 144.0,200.32 C 123.0,182.5 81.0,194.38 84.0,232 C 85.2,265.66 126.0,275.56 144.0,264.472 C 162.0,275.56 202.8,265.66 204.0,232 C 207.0,194.38 165.0,182.5 144.0,200.32 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1.5"/>
+<path d="M 106.8,226.06 Q 144.0,202.3 181.2,226.06" fill="none" stroke="#8fa0b3" stroke-width="1" opacity="0.7"/>
+<ellipse cx="126.0" cy="241.9" rx="13.2" ry="10.296000000000001" fill="none" stroke="#8fa0b3" stroke-width="1" opacity="0.7"/>
+<ellipse cx="162.0" cy="241.9" rx="13.2" ry="10.296000000000001" fill="none" stroke="#8fa0b3" stroke-width="1" opacity="0.7"/>
+<text x="144.0" y="316" font-size="12" font-weight="400" fill="#8b949e" text-anchor="middle">One section, at any angle,</text>
+<text x="144.0" y="333" font-size="12" font-weight="400" fill="#8b949e" text-anchor="middle">whole or damaged</text>
+<path d="M 372.0,200.32 C 351.0,182.5 309.0,194.38 312.0,232 C 313.2,265.66 354.0,275.56 372.0,264.472 C 390.0,275.56 430.8,265.66 432.0,232 C 435.0,194.38 393.0,182.5 372.0,200.32 Z" fill="#27313d" stroke="#8fa0b3" stroke-width="1.5"/>
+<circle cx="324.0" cy="219" r="3.6" fill="#4a9eff" opacity="0.65"/>
+<circle cx="324.0" cy="232" r="3.6" fill="#4a9eff" opacity="0.75"/>
+<circle cx="324.0" cy="245" r="3.6" fill="#4a9eff" opacity="0.8500000000000001"/>
+<circle cx="336.0" cy="219" r="3.6" fill="#4a9eff" opacity="0.65"/>
+<circle cx="336.0" cy="232" r="3.6" fill="#4a9eff" opacity="0.75"/>
+<circle cx="336.0" cy="245" r="3.6" fill="#4a9eff" opacity="0.8500000000000001"/>
+<circle cx="348.0" cy="206" r="3.6" fill="#49c5b6" opacity="0.55"/>
+<circle cx="348.0" cy="219" r="3.6" fill="#49c5b6" opacity="0.65"/>
+<circle cx="348.0" cy="232" r="3.6" fill="#49c5b6" opacity="0.75"/>
+<circle cx="348.0" cy="245" r="3.6" fill="#49c5b6" opacity="0.8500000000000001"/>
+<circle cx="348.0" cy="258" r="3.6" fill="#49c5b6" opacity="0.9500000000000001"/>
+<circle cx="360.0" cy="206" r="3.6" fill="#49c5b6" opacity="0.55"/>
+<circle cx="360.0" cy="219" r="3.6" fill="#49c5b6" opacity="0.65"/>
+<circle cx="360.0" cy="232" r="3.6" fill="#49c5b6" opacity="0.75"/>
+<circle cx="360.0" cy="245" r="3.6" fill="#49c5b6" opacity="0.8500000000000001"/>
+<circle cx="360.0" cy="258" r="3.6" fill="#49c5b6" opacity="0.9500000000000001"/>
+<circle cx="372.0" cy="206" r="3.6" fill="#4ade80" opacity="0.55"/>
+<circle cx="372.0" cy="219" r="3.6" fill="#4ade80" opacity="0.65"/>
+<circle cx="372.0" cy="232" r="3.6" fill="#4ade80" opacity="0.75"/>
+<circle cx="372.0" cy="245" r="3.6" fill="#4ade80" opacity="0.8500000000000001"/>
+<circle cx="372.0" cy="258" r="3.6" fill="#4ade80" opacity="0.9500000000000001"/>
+<circle cx="384.0" cy="206" r="3.6" fill="#4ade80" opacity="0.55"/>
+<circle cx="384.0" cy="219" r="3.6" fill="#4ade80" opacity="0.65"/>
+<circle cx="384.0" cy="232" r="3.6" fill="#4ade80" opacity="0.75"/>
+<circle cx="384.0" cy="245" r="3.6" fill="#4ade80" opacity="0.8500000000000001"/>
+<circle cx="384.0" cy="258" r="3.6" fill="#4ade80" opacity="0.9500000000000001"/>
+<circle cx="396.0" cy="206" r="3.6" fill="#d4d44a" opacity="0.55"/>
+<circle cx="396.0" cy="219" r="3.6" fill="#d4d44a" opacity="0.65"/>
+<circle cx="396.0" cy="232" r="3.6" fill="#d4d44a" opacity="0.75"/>
+<circle cx="396.0" cy="245" r="3.6" fill="#d4d44a" opacity="0.8500000000000001"/>
+<circle cx="396.0" cy="258" r="3.6" fill="#d4d44a" opacity="0.9500000000000001"/>
+<circle cx="408.0" cy="219" r="3.6" fill="#d4d44a" opacity="0.65"/>
+<circle cx="408.0" cy="232" r="3.6" fill="#d4d44a" opacity="0.75"/>
+<circle cx="408.0" cy="245" r="3.6" fill="#d4d44a" opacity="0.8500000000000001"/>
+<circle cx="420.0" cy="219" r="3.6" fill="#ffa94d" opacity="0.65"/>
+<circle cx="420.0" cy="232" r="3.6" fill="#ffa94d" opacity="0.75"/>
+<circle cx="420.0" cy="245" r="3.6" fill="#ffa94d" opacity="0.8500000000000001"/>
+<text x="372.0" y="316" font-size="12" font-weight="400" fill="#8b949e" text-anchor="middle">The network reads where</text>
+<text x="372.0" y="333" font-size="12" font-weight="400" fill="#8b949e" text-anchor="middle">in the atlas each part lies</text>
+<path d="M 530.0,248 C 534.0,196 606.0,186 644.0,206 C 674.0,220 676.0,254 652.0,262 C 610.0,272 550.0,272 530.0,248 Z" fill="#27313d" stroke="#8fa0b3" stroke-width="1.5"/>
+<line x1="598.0" y1="176" x2="612.0" y2="284" stroke="#ffd21f" stroke-width="3"/>
+<text x="538.0" y="290" font-size="10" font-weight="400" fill="#8b949e" text-anchor="start">front</text>
+<text x="670.0" y="290" font-size="10" font-weight="400" fill="#8b949e" text-anchor="end">back</text>
+<text x="600.0" y="316" font-size="12" font-weight="400" fill="#8b949e" text-anchor="middle">A cutting plane is fitted:</text>
+<text x="600.0" y="333" font-size="12" font-weight="400" fill="#8b949e" text-anchor="middle">position, tilts, rotation, size</text>
+<path d="M 758.0,248 C 762.0,196 834.0,186 872.0,206 C 902.0,220 904.0,254 880.0,262 C 838.0,272 778.0,272 758.0,248 Z" fill="#27313d" stroke="#8fa0b3" stroke-width="1.5"/>
+<line x1="777.0" y1="188" x2="784.0" y2="274" stroke="#ffd21f" stroke-width="2" opacity="0.9"/>
+<line x1="794.0" y1="188" x2="801.0" y2="274" stroke="#ffd21f" stroke-width="2" opacity="0.9"/>
+<line x1="811.0" y1="188" x2="818.0" y2="274" stroke="#ffd21f" stroke-width="2" opacity="0.9"/>
+<line x1="828.0" y1="188" x2="835.0" y2="274" stroke="#ffd21f" stroke-width="2" opacity="0.9"/>
+<line x1="845.0" y1="188" x2="852.0" y2="274" stroke="#ffd21f" stroke-width="2" opacity="0.9"/>
+<line x1="862.0" y1="188" x2="869.0" y2="274" stroke="#ffd21f" stroke-width="2" opacity="0.9"/>
+<line x1="879.0" y1="188" x2="886.0" y2="274" stroke="#ffd21f" stroke-width="2" opacity="0.9"/>
+<text x="828.0" y="316" font-size="12" font-weight="400" fill="#8b949e" text-anchor="middle">The series shares one angle,</text>
+<text x="828.0" y="333" font-size="12" font-weight="400" fill="#8b949e" text-anchor="middle">in order; face-down ones turned</text>
+<path d="M 1056.0,200.32 C 1035.0,182.5 993.0,194.38 996.0,232 C 997.2,265.66 1038.0,275.56 1056.0,264.472 C 1074.0,275.56 1114.8,265.66 1116.0,232 C 1119.0,194.38 1077.0,182.5 1056.0,200.32 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1.5"/>
+<path d="M 1018.8,226.06 Q 1056.0,202.3 1093.2,226.06" fill="none" stroke="#8fa0b3" stroke-width="1" opacity="0.7"/>
+<ellipse cx="1038.0" cy="241.9" rx="13.2" ry="10.296000000000001" fill="none" stroke="#8fa0b3" stroke-width="1" opacity="0.7"/>
+<ellipse cx="1074.0" cy="241.9" rx="13.2" ry="10.296000000000001" fill="none" stroke="#8fa0b3" stroke-width="1" opacity="0.7"/>
+<path d="M 1056.0,197.152 C 1032.9,177.55 986.7,190.618 990.0,232 C 991.32,269.026 1036.2,279.916 1056.0,267.7192 C 1075.8,279.916 1120.68,269.026 1122.0,232 C 1125.3,190.618 1079.1,177.55 1056.0,197.152 Z" fill="none" stroke="#ffd21f" stroke-width="1.4" stroke-dasharray="4,4"/>
+<path d="M 1056.0,200.32 C 1035.0,182.5 993.0,194.38 996.0,232 C 997.2,265.66 1038.0,275.56 1056.0,264.472 C 1074.0,275.56 1114.8,265.66 1116.0,232 C 1119.0,194.38 1077.0,182.5 1056.0,200.32 Z" fill="none" stroke="#ffd21f" stroke-width="1.8"/>
+<path d="M 1018.8,226.06 Q 1056.0,202.3 1093.2,226.06" fill="none" stroke="#ffd21f" stroke-width="1" opacity="0.7"/>
+<ellipse cx="1038.0" cy="241.9" rx="13.2" ry="10.296000000000001" fill="none" stroke="#ffd21f" stroke-width="1" opacity="0.7"/>
+<ellipse cx="1074.0" cy="241.9" rx="13.2" ry="10.296000000000001" fill="none" stroke="#ffd21f" stroke-width="1" opacity="0.7"/>
+<line x1="986.0" y1="232" x2="994.0" y2="232" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="1126.0" y1="232" x2="1118.0" y2="232" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="1056.0" y1="180" x2="1056.0" y2="188" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1056.0" y="316" font-size="12" font-weight="400" fill="#8b949e" text-anchor="middle">The outline is bent onto</text>
+<text x="1056.0" y="333" font-size="12" font-weight="400" fill="#8b949e" text-anchor="middle">the tissue's edge</text>
+<rect x="40" y="380" width="1120" height="92" rx="12" fill="#101821" stroke="#2b3847" stroke-dasharray="5,4"/>
+<text x="62" y="410" font-size="14" font-weight="700" fill="#e6edf3" text-anchor="start">Sections in pieces</text>
+<text x="62" y="430" font-size="12" font-weight="400" fill="#8b949e" text-anchor="start">Each piece is read and placed by itself,</text>
+<text x="62" y="447" font-size="12" font-weight="400" fill="#8b949e" text-anchor="start">then set back where it lay in the brain.</text>
+<path d="M 430,402.768 C 414.6,389.7 383.8,398.412 386,426 C 386.88,450.684 416.8,457.944 430,449.8128 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1.5" transform="rotate(-14 408.0 426)"/>
+<path d="M 452,406.768 C 467.4,393.7 498.2,402.412 496,430 C 495.12,454.684 465.2,461.944 452,453.8128 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1.5" transform="rotate(22 474.0 430)"/>
+<polygon points="560,426 548,419 548,433" fill="#4a9eff"/>
+<path d="M 650,402.768 C 634.6,389.7 603.8,398.412 606,426 C 606.88,450.684 636.8,457.944 650,449.8128 C 663.2,457.944 693.12,450.684 694,426 C 696.2,398.412 665.4,389.7 650,402.768 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1.5"/>
+<path d="M 622.72,421.644 Q 650,404.22 677.28,421.644" fill="none" stroke="#8fa0b3" stroke-width="1" opacity="0.7"/>
+<ellipse cx="636.8" cy="433.26" rx="9.68" ry="7.550400000000001" fill="none" stroke="#8fa0b3" stroke-width="1" opacity="0.7"/>
+<ellipse cx="663.2" cy="433.26" rx="9.68" ry="7.550400000000001" fill="none" stroke="#8fa0b3" stroke-width="1" opacity="0.7"/>
+<text x="780" y="414" font-size="12" font-weight="400" fill="#8b949e" text-anchor="start">Torn sections, missing parts, hemispheres and olfactory bulbs</text>
+<text x="780" y="431" font-size="12" font-weight="400" fill="#8b949e" text-anchor="start">apart, pieces turned or face down: all are placed the same way.</text>
+<text x="780" y="448" font-size="12" font-weight="400" fill="#8b949e" text-anchor="start">Which pieces belong together is read from the whole slide.</text>
+  </g>
+</svg>

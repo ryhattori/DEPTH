@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "depth-registration"
+version = "1.0.0"
+description = "DEPTH (Damage-robust Estimation of Placement in Three-dimensional Histology): mouse brain sections placed in the 3-D brain atlas (Allen CCFv3), on CPU"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "GPL-3.0-or-later" }
+authors = [{ name = "Ryoma Hattori" }]
+keywords = ["neuroscience", "brain atlas", "registration", "histology", "Allen CCF", "QuickNII"]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "pillow>=9",
+    "onnxruntime>=1.17",
+    "scikit-image>=0.21",      # the seam that splits touching pieces (place.seam_cut)
+]
+
+[project.urls]
+Source = "https://github.com/ryhattori/DEPTH"
+
+[project.optional-dependencies]
+# The windows: sections placed, checked and corrected by hand, measured by region, the brain in 3D.
+gui = [
+    "PySide6>=6.5",
+    "tifffile>=2023.7.10",
+    "numba>=0.59",
+    "numpy<2",                 # under numpy 2 the compiled loops differ from numpy's own in the last bit (not yet ported)
+]
+# Readers of microscope files other than TIFF (OME-TIFF, NDPI, SVS, SCN, QPTIFF, LSM), PNG and JPEG.
+formats = [
+    "pylibCZIrw>=3.5",     # Zeiss CZI
+    "nd2>=0.10",           # Nikon ND2
+    "readlif>=0.6",        # Leica LIF
+    "slideio>=2.6",        # Olympus/Evident VSI, Zeiss ZVI, slide scanners
+    "imagecodecs",         # compressed TIFFs (JPEG, JPEG 2000, LZW) of slide scanners
+]
+all = ["depth-registration[gui,formats]"]
+# An NVIDIA GPU (optional; docs/installation.md): the networks through onnxruntime's CUDA provider - onnxruntime-gpu
+# in place of onnxruntime (pip uninstall onnxruntime first), onnx once to write the float copy of the section
+# network, CUDA 12 and cuDNN 9 on the machine - and the brain in 3D through CuPy. Asked for with DEPTH_DEVICE=cuda.
+cuda = ["onnxruntime-gpu>=1.19", "onnx>=1.15", "cupy-cuda12x[ctk]>=13"]
+# Building the manual (docs/ -> depth_gui/site): python tools/docs/build_site.py --release
+docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.7,<10"]
+
+[project.scripts]
+depth-register = "depth_registration.place:main"
+
+[project.gui-scripts]
+depth = "depth_gui.app:main"
+
+[tool.setuptools]
+packages = ["depth_registration", "depth_gui"]
+
+[tool.setuptools.package-data]
+depth_registration = ["weights/*/*"]
+# the manual as a built website, which the window's Manual button opens (depth_gui/manual.py)
+depth_gui = ["assets/*", "site/**/*", "site/.sources"]
+
+[tool.ruff]
+line-length = 160
+
+[tool.ruff.lint]
+ignore = ["E741"]      # names kept as in the section-registration package (O, the plane origin)

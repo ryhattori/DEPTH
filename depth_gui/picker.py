@@ -1,0 +1,382 @@
+"""The dialog that chooses what to open: scans' folders and image files of any microscope, several at once.
+
+Every scanned area found under the folders added (a whole scan's areas, in the order they were scanned), and image
+files - slides scanned elsewhere, sections photographed - each made a slide of its own (importing.import_image); a
+file holding several images (a slide scanner's scenes, an acquisition's positions) is listed image by image. For
+the images it asks what the file cannot say:
+
+  what each image is   a slide with several sections on it, or a single section
+  the channels         which to keep and what to call them (the first ticked image's; applied to every image
+                       with the same channels)
+  the size             whole-slide files are often far finer than needed: each side halved, quartered, ...
+  bright field         dark tissue on a bright ground (judged from the image unless said)
+  the pixel size       for the images that do not carry it
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QAbstractItemView, QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QGroupBox, QHeaderView,
+    QLabel, QListWidget, QListWidgetItem, QMessageBox, QProgressDialog, QPushButton, QTableWidget, QTableWidgetItem,
+    QVBoxLayout,
+)
+
+from . import atlas as A
+from . import atlaswindow as AW
+from . import importing, readers
+from .widgets import ProgressDialog, row
+
+KEY, KIND, PX, SCENE, INFO = (Qt.UserRole + i for i in range(5))
+
+
+def natural_key(path) -> list:
+    """File names in the order people number them: s2 before s10."""
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", Path(path).name)]
+
+
+class SlidePicker(QDialog):
+    """Choose several slides or section images at once. Ticked ones, in the list's order, are what it gives
+    (chosen()). Folders and files can be dropped on it too."""
+
+    def __init__(self, parent, title: str, start_dir, existing=(), paths=()) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.resize(820, 640)
+        self.setAcceptDrops(True)
+        self._start = str(start_dir or "")
+        self._existing = {Path(e).resolve() for e in existing}
+        self._unread: list = []
+        s = AW._settings()
+        lay = QVBoxLayout(self)
+        hint = QLabel("Add image files from your microscope or slide scanner, or folders of them (the folders of "
+                      "FathomScan scans too: every scanned area in them is listed). Untick what you do not want and "
+                      "put them in the order the sections were cut. You can also drop folders and files here.")
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+        b_dir, b_img = QPushButton("Add a folder..."), QPushButton("Add images...")
+        b_dir.clicked.connect(self._pick_folder)
+        b_img.clicked.connect(self._pick_images)
+        lay.addWidget(row(b_dir, b_img, stretch_last=False))
+        self.list = QListWidget()
+        self.list.setDragDropMode(QAbstractItemView.InternalMove)
+        self.list.setTextElideMode(Qt.ElideMiddle)
+        lay.addWidget(self.list, 1)
+        b_up, b_down, b_all, b_none = (QPushButton("Up"), QPushButton("Down"), QPushButton("Tick all"),
+                                       QPushButton("Untick all"))
+        b_up.clicked.connect(lambda: self._move(-1))
+        b_down.clicked.connect(lambda: self._move(1))
+        b_all.clicked.connect(lambda: self._tick_all(True))
+        b_none.clicked.connect(lambda: self._tick_all(False))
+        lay.addWidget(row(b_up, b_down, b_all, b_none, stretch_last=False))
+
+        # ---- what the images are (shown once an image is ticked)
+        self.box = QGroupBox("The images")
+        bl = QVBoxLayout(self.box)
+        self.cmb_kind = QComboBox()
+        self.cmb_kind.addItem("a slide with several sections", False)
+        self.cmb_kind.addItem("one section", True)
+        self.cmb_kind.setCurrentIndex(1 if s.value("atlas/import_one_section", False, type=bool) else 0)
+        self.cmb_kind.setToolTip("A slide: the sections on it are found, numbered in reading order, and their pieces\n"
+                                 "put together. One section: all the tissue in the image is one section, and the\n"
+                                 "images' order in this list is the order of the sections.")
+        bl.addWidget(row(QLabel("Each image is"), self.cmb_kind, stretch_last=False))
+        self.tbl = QTableWidget(0, 2)
+        self.tbl.setHorizontalHeaderLabels(["Channel in the file", "Name to give it"])
+        self.tbl.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.tbl.verticalHeader().setVisible(False)
+        self.tbl.setMaximumHeight(150)
+        self.tbl.setToolTip("Untick a channel to leave it out. The channel the sections are found and placed by - a\n"
+                            "nuclear stain (DAPI, Hoechst) or the tissue's own glow - is chosen in the window.\n"
+                            "A name that is a wavelength (488) is shown in that color's usual composite color.")
+        self.lbl_channels = QLabel("")
+        self.lbl_channels.setObjectName("hint")
+        self.lbl_channels.setWordWrap(True)
+        bl.addWidget(self.tbl)
+        bl.addWidget(self.lbl_channels)
+        self.cmb_reg = QComboBox()
+        self.cmb_reg.setToolTip("The channel the sections are found and placed in the atlas by: a nuclear stain (DAPI,\n"
+                                "Hoechst, Nissl) or, failing that, the channel showing the most of the tissue. It can be\n"
+                                "changed in the window. The other channels are what is measured by region.")
+        bl.addWidget(row(QLabel("Find and place the sections by"), self.cmb_reg, stretch_last=False))
+        self.tbl.itemChanged.connect(lambda _it: self._fill_reg())
+        self.cmb_shrink = QComboBox()
+        for k, text in ((1, "as it is"), (2, "each side halved"), (4, "each side quartered"), (8, "each side an eighth")):
+            self.cmb_shrink.addItem(text, k)
+        self.cmb_shrink.setToolTip("Whole-slide files of a 20x or 40x scanner are far finer than the atlas needs and\n"
+                                   "slow to work with at full size. Cells are counted on what is imported.")
+        self._shrink_touched = False
+        self.cmb_shrink.activated.connect(lambda _i: setattr(self, "_shrink_touched", True))
+        self.lbl_size = QLabel("")
+        self.lbl_size.setObjectName("hint")
+        bl.addWidget(row(QLabel("Import the pixels"), self.cmb_shrink, self.lbl_size))
+        self.cmb_bright = QComboBox()
+        self.cmb_bright.addItem("judged from each image", None)
+        self.cmb_bright.addItem("fluorescence (bright tissue on a dark ground)", False)
+        self.cmb_bright.addItem("bright field (dark tissue on a bright ground)", True)
+        self.cmb_bright.setToolTip("A bright-field color image is given one more channel, 'tissue': its gray,\n"
+                                   "inverted, by which the sections are found and placed.")
+        bl.addWidget(row(QLabel("Color images are"), self.cmb_bright, stretch_last=False))
+        self.sp_px = AW._spin(0.01, 100.0, 0.05, 3, " µm/pixel",
+                              "The pixel size of the images that do not say theirs (most PNG and JPEG files, some "
+                              "TIFF).")
+        self.sp_px.setValue(float(s.value("atlas/import_um_per_px", 1.0)))
+        self.row_px = row(QLabel("Pixel size of the images that do not say it"), self.sp_px, stretch_last=False)
+        self.row_px.setVisible(False)
+        bl.addWidget(self.row_px)
+        self.box.setVisible(False)
+        lay.addWidget(self.box)
+
+        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        b_help = self.buttons.addButton("Manual", QDialogButtonBox.HelpRole)
+        b_help.setToolTip("Open the user manual at 'Opening your images' (F1)")
+        self.buttons.helpRequested.connect(self._manual)
+        QShortcut(QKeySequence(Qt.Key_F1), self, activated=self._manual)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        lay.addWidget(self.buttons)
+        self.list.itemChanged.connect(lambda _it: self._update())
+        self.cmb_kind.currentIndexChanged.connect(lambda _i: self._update())
+        self.cmb_shrink.currentIndexChanged.connect(lambda _i: self._update())
+        self._table_for: tuple = ()
+        self.add_paths(paths)
+        self._update()
+
+    # ---- what is in the list
+    def _manual(self) -> None:
+        from .manual import show_manual                          # noqa: PLC0415
+        show_manual(self, "opening_images")
+
+    def add_paths(self, paths) -> None:
+        for p in paths:
+            p = Path(p)
+            if p.is_dir():
+                # scans under it (not the slide folders made of images before: their images are listed instead)
+                for f in A.find_slide_folders(p):
+                    if not (f / importing.MARK).exists():
+                        self._add(f, "scan")
+                if not any(p.glob("stitched_ch*.tif")):         # and the images in it
+                    for f in sorted((x for x in p.iterdir() if x.is_file() and readers.supported(x)),
+                                    key=natural_key):
+                        self._add(f, "image")
+            elif p.is_file() and A.is_stitched_file(p):
+                self._add(p.parent, "scan")
+            elif p.is_file() and readers.supported(p):
+                self._add(p, "image")
+        if self._unread:
+            QMessageBox.warning(self, "Images", "Could not read:\n\n" + "\n\n".join(self._unread))
+            self._unread = []
+        self._update()
+
+    def _has(self, key: str) -> bool:
+        return any(self.list.item(i).data(KEY) == key for i in range(self.list.count()))
+
+    def _add(self, path: Path, kind: str) -> None:
+        if kind == "scan":
+            key = str(path.resolve())
+            if self._has(key):
+                return
+            from .compose import channel_of                    # noqa: PLC0415
+            chans = [channel_of(x) or A._channel_name(x) for x in sorted(path.glob("stitched_ch*.tif"))]
+            self._item(f"{path.parent.name}/{path.name}    scanned area, channels {', '.join(chans)}", key, kind, None,
+                       0, None, path.resolve() in self._existing, str(path))
+            return
+        if self._has(f"{path.resolve()}|0"):
+            return
+        try:
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            found = readers.scenes(path)
+        except Exception as exc:                                # noqa: BLE001
+            self._unread.append(str(exc))
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        for sc in found:
+            name = path.name + (f"  [{sc.name}]" if len(found) > 1 else "")
+            size = f"{sc.shape[1]} x {sc.shape[0]}"
+            px = f"{sc.um_per_px:.3g} µm/pixel" if sc.um_per_px else "pixel size not in the file"
+            stack = f", {sc.planes} planes (projected)" if sc.planes > 1 else ""
+            done = importing.slide_folder(path, sc.index).resolve() in self._existing
+            self._item(f"{name}    {size}, {px}, channels {', '.join(sc.channels)}{stack}",
+                       f"{path.resolve()}|{sc.index}", kind, sc.um_per_px, sc.index, sc, done, str(path))
+
+    def _item(self, text, key, kind, px, scene, info, done, tip) -> None:
+        it = QListWidgetItem(text + ("    (already in the series)" if done else ""))
+        it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+        it.setCheckState(Qt.Unchecked if done else Qt.Checked)
+        it.setData(KEY, key)
+        it.setData(KIND, kind)
+        it.setData(PX, px)
+        it.setData(SCENE, scene)
+        it.setData(INFO, info)
+        it.setToolTip(tip)
+        self.list.addItem(it)
+
+    def _ticked(self) -> list:
+        return [self.list.item(i) for i in range(self.list.count())
+                if self.list.item(i).checkState() == Qt.Checked]
+
+    def _update(self) -> None:
+        ticked = self._ticked()
+        images = [it for it in ticked if it.data(KIND) == "image"]
+        self.box.setVisible(bool(images))
+        self.row_px.setVisible(any(not it.data(PX) for it in images))
+        if images:
+            first = images[0].data(INFO)
+            if tuple(first.channels) != self._table_for:
+                self._fill_table(first)
+            others = sum(1 for it in images if tuple(it.data(INFO).channels) != self._table_for)
+            self.lbl_channels.setText(f"{others} of the images have other channels: all of theirs are kept, as named "
+                                      "in the file." if others else "")
+            self.lbl_channels.setVisible(bool(others))
+            big = max(images, key=lambda it: it.data(INFO).shape[0] * it.data(INFO).shape[1]).data(INFO)
+            if not self._shrink_touched:
+                want = importing.suggest_shrink(big.shape, big.um_per_px)
+                self.cmb_shrink.blockSignals(True)
+                self.cmb_shrink.setCurrentIndex(max(0, self.cmb_shrink.findData(want)))
+                self.cmb_shrink.blockSignals(False)
+            k = int(self.cmb_shrink.currentData())
+            mb = big.shape[0] * big.shape[1] / (k * k) * 2 * max(1, len(big.channels)) / 1e6
+            px = f", {big.um_per_px * k:.3g} µm/pixel" if big.um_per_px else ""
+            self.lbl_size.setText(f"the largest: {big.shape[1] // k} x {big.shape[0] // k}{px}, {mb:,.0f} MB on disk")
+        ok = self.buttons.button(QDialogButtonBox.Ok)
+        one = bool(self.cmb_kind.currentData()) and bool(images)
+        noun = "section" if one and len(images) == len(ticked) else "slide"
+        ok.setText(f"Open {len(ticked)} {noun}{'s' if len(ticked) != 1 else ''}" if ticked else "Open")
+        ok.setEnabled(bool(ticked))
+
+    def _fill_table(self, sc) -> None:
+        self._table_for = tuple(sc.channels)
+        self.tbl.blockSignals(True)
+        self.tbl.setRowCount(len(sc.channels))
+        for r, name in enumerate(sc.channels):
+            a = QTableWidgetItem(name)
+            a.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
+            a.setCheckState(Qt.Checked)
+            self.tbl.setItem(r, 0, a)
+            self.tbl.setItem(r, 1, QTableWidgetItem(name))
+        self.tbl.blockSignals(False)
+        self._fill_reg()
+
+    def _fill_reg(self) -> None:
+        """The kept channels, by their new names, to choose the one the sections are found and placed by."""
+        choice = self.channel_choice() or {c: c for c in self._table_for}
+        names = list(choice.values())
+        was = self.cmb_reg.currentText()
+        self.cmb_reg.blockSignals(True)
+        self.cmb_reg.clear()
+        self.cmb_reg.addItems(names)
+        self.cmb_reg.setCurrentText(was if was in names else importing.guess_registration_channel(names))
+        self.cmb_reg.blockSignals(False)
+
+    def channel_choice(self):
+        """{the file's channel: its new name} for images with the table's channels, or None when nothing was
+        changed (all kept, as named)."""
+        out, changed = {}, False
+        for r in range(self.tbl.rowCount()):
+            old = self.tbl.item(r, 0).text()
+            new = readers.clean_names([self.tbl.item(r, 1).text()], 1)[0]
+            if self.tbl.item(r, 0).checkState() != Qt.Checked:
+                changed = True
+                continue
+            if new in out.values():
+                new = f"{new}-{r + 1}"
+            out[old] = new
+            changed = changed or new != old
+        return out if changed and out else None
+
+    def _move(self, d: int) -> None:
+        i = self.list.currentRow()
+        j = i + d
+        if 0 <= i < self.list.count() and 0 <= j < self.list.count():
+            it = self.list.takeItem(i)
+            self.list.insertItem(j, it)
+            self.list.setCurrentRow(j)
+
+    def _tick_all(self, on: bool) -> None:
+        for i in range(self.list.count()):
+            self.list.item(i).setCheckState(Qt.Checked if on else Qt.Unchecked)
+
+    def _pick_folder(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(self, "A folder of images or scans", self._start)
+        if chosen:
+            self._start = chosen
+            self.add_paths([chosen])
+
+    def _pick_images(self) -> None:
+        files, _f = QFileDialog.getOpenFileNames(
+            self, "Images of slides or sections", self._start,
+            "Microscope images (" + " ".join("*" + x for x in readers.SUFFIXES) + ");;All files (*)")
+        if files:
+            self._start = str(Path(files[0]).parent)
+            self.add_paths(sorted(files, key=natural_key))
+
+    def dragEnterEvent(self, event) -> None:                    # noqa: N802
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event) -> None:                         # noqa: N802
+        self.add_paths([u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()])
+
+    # ---- the answer
+    def chosen(self) -> list:
+        """The ticked slides' folders, in order - an image made a slide first. Reports the ones that could not be
+        made."""
+        out, failed = [], []
+        s = AW._settings()
+        one = bool(self.cmb_kind.currentData())
+        s.setValue("atlas/import_um_per_px", float(self.sp_px.value()))
+        s.setValue("atlas/import_one_section", one)
+        ticked = self._ticked()
+        images = [it for it in ticked if it.data(KIND) == "image"]
+        choice = self.channel_choice()
+        dlg = None
+        if images:
+            dlg = ProgressDialog("Reading the images...", "Cancel", 0, len(images), self)
+            dlg.setWindowModality(Qt.WindowModal)
+            dlg.setMinimumDuration(400)
+        n = 0
+        for it in ticked:
+            if it.data(KIND) == "scan":
+                out.append(Path(it.data(KEY)))
+                continue
+            path = Path(it.data(KEY).rsplit("|", 1)[0])
+            sc = it.data(INFO)
+            dlg.setLabelText(f"Reading {path.name} ({n + 1} of {len(images)})...")
+            dlg.setValue(n)
+            QApplication.processEvents()
+            if dlg.wasCanceled():
+                break
+            try:
+                out.append(A.slide_from_image(
+                    path, it.data(PX) or float(self.sp_px.value()), scene=int(it.data(SCENE)),
+                    shrink=int(self.cmb_shrink.currentData()),
+                    channels=choice if tuple(sc.channels) == self._table_for else None,
+                    one_section=one, brightfield=self.cmb_bright.currentData()))
+            except Exception as exc:                            # noqa: BLE001
+                AW.log.exception("import of %s failed", path)
+                failed.append(f"{path.name}: {exc}")
+            n += 1
+        if dlg is not None:
+            dlg.setValue(len(images))
+        made = [f for f, it in zip(out, [t for t in ticked][:len(out)]) if it.data(KIND) == "image"]
+        if made:                                                # the channel the window finds and places by
+            written = importing.read_mark(made[0]).get("written") or []
+            reg = importing.TISSUE if importing.TISSUE in written else self.cmb_reg.currentText()
+            if reg in written:
+                s.setValue("atlas/auto_channel", reg)
+        if failed:
+            QMessageBox.warning(self, "Images", "Could not make slides of:\n\n" + "\n\n".join(failed))
+        return out
+
+
+def pick_slides(parent, title: str, start_dir, existing=(), paths=()) -> list:
+    """SlidePicker shown: the chosen slides' folders, or [] if canceled."""
+    dlg = SlidePicker(parent, title, start_dir, existing, paths)
+    if dlg.exec() != QDialog.Accepted:
+        return []
+    return dlg.chosen()

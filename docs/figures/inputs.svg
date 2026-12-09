@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 366" width="1200" height="366">
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d2a3a"/><stop offset="1" stop-color="#0b1118"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="366" rx="20" fill="url(#ground)"/>
+  <g font-family="Segoe UI, Inter, system-ui, Helvetica Neue, Arial, sans-serif">
+    <text x="40" y="54" font-size="26" font-weight="700" fill="#e6edf3">Two kinds of image</text>
+    <text x="40" y="80" font-size="15" fill="#8b949e">Choose which under Each image is when opening. A file holding several images is listed image by image.</text>
+<rect x="40" y="110" width="550" height="226" rx="14" fill="#101821" stroke="#2b3847"/>
+<text x="60" y="144" font-size="16" font-weight="700" fill="#e6edf3" text-anchor="start">A slide with several sections</text>
+<rect x="70" y="166" width="300" height="130" rx="8" fill="#0b1118" stroke="#4b5f75"/>
+<path d="M 114,189.328 C 105.6,182.2 88.8,186.952 90,202 C 90.48,215.464 106.8,219.424 114,214.9888 C 121.2,219.424 137.52,215.464 138,202 C 139.2,186.952 122.4,182.2 114,189.328 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<text x="84" y="184" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="middle">1</text>
+<path d="M 185,189.328 C 176.6,182.2 159.8,186.952 161,202 C 161.48,215.464 177.8,219.424 185,214.9888 C 192.2,219.424 208.52,215.464 209,202 C 210.2,186.952 193.4,182.2 185,189.328 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<text x="155" y="184" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="middle">2</text>
+<path d="M 256,189.328 C 247.6,182.2 230.8,186.952 232,202 C 232.48,215.464 248.8,219.424 256,214.9888 C 263.2,219.424 279.52,215.464 280,202 C 281.2,186.952 264.4,182.2 256,189.328 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<text x="226" y="184" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="middle">3</text>
+<path d="M 327,189.328 C 318.6,182.2 301.8,186.952 303,202 C 303.48,215.464 319.8,219.424 327,214.9888 C 334.2,219.424 350.52,215.464 351,202 C 352.2,186.952 335.4,182.2 327,189.328 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<text x="297" y="184" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="middle">4</text>
+<path d="M 114,249.328 C 105.6,242.2 88.8,246.952 90,262 C 90.48,275.464 106.8,279.424 114,274.9888 C 121.2,279.424 137.52,275.464 138,262 C 139.2,246.952 122.4,242.2 114,249.328 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<text x="84" y="244" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="middle">5</text>
+<path d="M 185,249.328 C 176.6,242.2 159.8,246.952 161,262 C 161.48,275.464 177.8,279.424 185,274.9888 C 192.2,279.424 208.52,275.464 209,262 C 210.2,246.952 193.4,242.2 185,249.328 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<text x="155" y="244" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="middle">6</text>
+<path d="M 251,249.328 C 242.6,242.2 225.8,246.952 227,262 C 227.48,275.464 243.8,279.424 251,274.9888 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1.5" transform="rotate(-10 239.0 262)"/>
+<path d="M 265,252.328 C 273.4,245.2 290.2,249.952 289,265 C 288.52,278.464 272.2,282.424 265,277.9888 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1.5" transform="rotate(16 277.0 265)"/>
+<rect x="225" y="240" width="66" height="47" rx="6" fill="none" stroke="#4ade80" stroke-dasharray="4,3"/>
+<text x="226" y="235" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="middle">7</text>
+<path d="M 327,249.328 C 318.6,242.2 301.8,246.952 303,262 C 303.48,275.464 319.8,279.424 327,274.9888 C 334.2,279.424 350.52,275.464 351,262 C 352.2,246.952 335.4,242.2 327,249.328 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<text x="297" y="244" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="middle">8</text>
+<text x="220" y="318" font-size="11" font-weight="400" fill="#8b949e" text-anchor="middle">one image</text>
+<text x="392" y="194" font-size="12.5" font-weight="400" fill="#e6edf3" text-anchor="start">The sections are found</text>
+<text x="392" y="212" font-size="12.5" font-weight="400" fill="#8b949e" text-anchor="start">and numbered in reading</text>
+<text x="392" y="230" font-size="12.5" font-weight="400" fill="#8b949e" text-anchor="start">order.</text>
+<text x="392" y="248" font-size="12.5" font-weight="400" fill="#8b949e" text-anchor="start"></text>
+<text x="392" y="266" font-size="12.5" font-weight="400" fill="#e6edf3" text-anchor="start">Pieces of one section that</text>
+<text x="392" y="284" font-size="12.5" font-weight="400" fill="#8b949e" text-anchor="start">came apart are put back</text>
+<text x="392" y="302" font-size="12.5" font-weight="400" fill="#8b949e" text-anchor="start">together (green box).</text>
+<rect x="610" y="110" width="550" height="226" rx="14" fill="#101821" stroke="#2b3847"/>
+<text x="630" y="144" font-size="16" font-weight="700" fill="#e6edf3" text-anchor="start">One section per image</text>
+<rect x="640" y="174" width="66" height="70" rx="6" fill="#0b1118" stroke="#4b5f75"/>
+<path d="M 673,191.328 C 664.6,184.2 647.8,188.952 649.0,204 C 649.48,217.464 665.8,221.424 673,216.9888 C 680.2,221.424 696.52,217.464 697.0,204 C 698.2,188.952 681.4,184.2 673,191.328 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<text x="673" y="236" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="middle">s1.tif</text>
+<rect x="716" y="174" width="66" height="70" rx="6" fill="#0b1118" stroke="#4b5f75"/>
+<path d="M 749,192.12 C 741.125,185.4375 725.375,189.8925 726.5,204 C 726.95,216.6225 742.25,220.335 749,216.177 C 755.75,220.335 771.05,216.6225 771.5,204 C 772.625,189.8925 756.875,185.4375 749,192.12 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<text x="749" y="236" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="middle">s2.tif</text>
+<polygon points="715,274 703,267 703,281" fill="#4a9eff"/>
+<rect x="792" y="174" width="66" height="70" rx="6" fill="#0b1118" stroke="#4b5f75"/>
+<path d="M 825,192.912 C 817.65,186.675 802.95,190.833 804.0,204 C 804.42,215.781 818.7,219.246 825,215.3652 C 831.3,219.246 845.58,215.781 846.0,204 C 847.05,190.833 832.35,186.675 825,192.912 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<text x="825" y="236" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="middle">s3.tif</text>
+<polygon points="791,274 779,267 779,281" fill="#4a9eff"/>
+<rect x="868" y="174" width="66" height="70" rx="6" fill="#0b1118" stroke="#4b5f75"/>
+<path d="M 901,193.704 C 894.175,187.9125 880.525,191.7735 881.5,204 C 881.89,214.9395 895.15,218.157 901,214.5534 C 906.85,218.157 920.11,214.9395 920.5,204 C 921.475,191.7735 907.825,187.9125 901,193.704 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<text x="901" y="236" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="middle">s4.tif</text>
+<polygon points="867,274 855,267 855,281" fill="#4a9eff"/>
+<text x="640" y="278" font-size="11" font-weight="400" fill="#8b949e" text-anchor="start">s1</text>
+<line x1="660" y1="274" x2="934" y2="274" stroke="#4a9eff" stroke-width="2"/>
+<text x="787" y="300" font-size="11" font-weight="400" fill="#8b949e" text-anchor="middle">the files' order is the sections' order</text>
+<text x="962" y="194" font-size="12.5" font-weight="400" fill="#e6edf3" text-anchor="start">All the tissue in an</text>
+<text x="962" y="212" font-size="12.5" font-weight="400" fill="#8b949e" text-anchor="start">image is one section.</text>
+<text x="962" y="230" font-size="12.5" font-weight="400" fill="#8b949e" text-anchor="start"></text>
+<text x="962" y="248" font-size="12.5" font-weight="400" fill="#e6edf3" text-anchor="start">Files are sorted the way</text>
+<text x="962" y="266" font-size="12.5" font-weight="400" fill="#8b949e" text-anchor="start">people number them:</text>
+<text x="962" y="284" font-size="12.5" font-weight="400" fill="#8b949e" text-anchor="start">s2 before s10.</text>
+  </g>
+</svg>
