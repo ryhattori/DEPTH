@@ -62,7 +62,7 @@ depth
 ```
 
 or `python -m depth_gui`. Image files, folders or an `atlas_series.json` can be given on the command
-line and are opened straight away: `depth D:\brain27\slide1.czi D:\brain27\slide2.czi`.
+line and are opened straight away: `depth C:\images\slide1.czi C:\images\slide2.czi`.
 
 **The first run** is slower than later ones: DEPTH's inner loops are compiled once (kept
 afterwards), the atlas is downloaded the first time it is chosen

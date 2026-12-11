@@ -27,12 +27,13 @@ In the list of sections:
 - Select sections (Ctrl- or Shift-click) and *Join* makes them one section; *Split* takes a section
   apart into the pieces it was made of. Either discards their placements: place them again.
 - *Find again* finds this slide's sections afresh. *Find sections again…* under *1 Place the
-  sections* does it on every slide of the series and then places them - use it after updating DEPTH
-  to have an older series found with the new version. Both discard placements, landmarks, Joins and
+  sections* does it on every slide of the series and then places them - use it after an update so that a series registered with an earlier version is
+  found again with the current one. Both discard placements, landmarks, Joins and
   Splits.
-- A registration saved by an older version is checked when it is opened: if today's version would find
-  other sections on a slide (two pieces of one section that were kept as two sections, say), the window
-  says so and offers *Find and place*. *Keep as saved* leaves everything as it is; it is asked once.
+- A registration saved by an earlier version is checked when it is opened: if the current version would
+  find different sections on a slide (two pieces of one section that were kept as two sections, for
+  example), the window says so and offers *Find and place*. *Keep as saved* leaves everything as it is;
+  the question is asked once.
 
 *Turn left / Turn right* turns the slide on screen; the files are not changed. Sections may lie at
 any angle.
