@@ -409,7 +409,6 @@ class SlidePicker(QDialog):
         s.setValue("atlas/import_one_section", one)
         if not one:
             s.setValue("atlas/reading_order", self.cmb_order.currentData())
-            A.ORDER_BY = self.cmb_order.currentData()
         ticked = self._ticked()
         images = [it for it in ticked if it.data(KIND) in IMAGES]
         choice = self.channel_choice()

@@ -1710,17 +1710,30 @@ def otsu(values: np.ndarray, bins: int = 256) -> float:
     return float(centres[int(np.argmax(between))])
 
 
-ORDER_BY = "rows"                 # how sections on a slide are numbered: "rows" or "columns" (the window sets it)
+ORDER_BY: Optional[str] = None    # "rows" or "columns" to number sections so whatever was chosen (tests); None: as chosen
+
+
+def order_by() -> str:
+    """How sections on a slide are numbered: "rows" or "columns", as last chosen in the window, the opening dialog or
+    FathomScan (the setting atlas/reading_order of the program running), unless ORDER_BY says. Read each time, so
+    a process of its own (FathomScan's atlasprep, finding sections during a scan) numbers them as chosen too."""
+    if ORDER_BY in ("rows", "columns"):
+        return ORDER_BY
+    try:
+        from .atlaswindow import reading_order                  # noqa: PLC0415 - Qt's settings; not where there is none
+        return reading_order()
+    except Exception:                                           # noqa: BLE001
+        return "rows"
 
 
 def order_sections(sections: list, by: Optional[str] = None) -> list:
     """Number sections in reading order: rows from the top, left to right within a row - the default
     order of a series laid out on a slide - or, by columns, columns from the left, top to bottom within a
-    column (`by`; ORDER_BY when not given). A section belongs to the current row while its center lies
+    column (`by`; order_by() when not given). A section belongs to the current row while its center lies
     within half the median section height of the row's center (to a column: width, and the column's)."""
     if not sections:
         return sections
-    across = 1 if (by or ORDER_BY) == "columns" else 0          # the axis the lines are stacked along
+    across = 1 if (by or order_by()) == "columns" else 0        # the axis the lines are stacked along
     sizes = [s.box[2 + across] - s.box[across] for s in sections]
     tol = 0.5 * float(np.median(sizes))
     rows: list = []
@@ -4951,7 +4964,8 @@ def depth_reading_key(it: Item, channel: str) -> str:
 
 def _found_key(slide: "Slide", channel: str, pieces: bool, overview_px: int) -> str:
     """What finding a slide's sections depends on: its file for `channel`, how it is turned, the overview they are
-    found on, whether pieces are put together - and this module (the finding is its code)."""
+    found on, whether pieces are put together, how they are numbered (by columns only, so that what was kept before
+    there was a choice still holds) - and this module (the finding is its code)."""
     import hashlib                                              # noqa: PLC0415
     path = Path(slide.paths[channel])
     try:
@@ -4963,6 +4977,8 @@ def _found_key(slide: "Slide", channel: str, pieces: bool, overview_px: int) -> 
             "pieces": bool(pieces), "overview_px": int(overview_px), "um_per_px": float(slide.um_per_px)}
     if getattr(slide, "unmix_of", lambda _c: None)(channel):
         what["unmix"] = slide.unmix_of(channel)
+    if order_by() == "columns":                                 # numbered by columns: found again if that changes
+        what["order"] = "columns"
     return hashlib.sha1(json.dumps(what, sort_keys=True).encode()).hexdigest()[:20]
 
 

@@ -762,7 +762,6 @@ class AtlasWindow(QMainWindow):
 
     def _make(self, folder) -> None:
         self.settings = _settings()
-        A.ORDER_BY = reading_order(self.settings)
         # the fit's processes (if it runs in processes) started while the window is set up and looked at
         threading.Thread(target=A.warm_fit_pool, name="atlas-fit-warm-up", daemon=True).start()
         self.resize(1560, 960)
@@ -984,7 +983,7 @@ class AtlasWindow(QMainWindow):
         """Add slides to the series: the picker (several at once; scans' folders or image files), at the end."""
         start = str(self.settings.value("atlas/slide_dir", str(self.entries[-1].folder.parent)))
         chosen = pick_slides(self, "Add slides to the series", start, [e.folder for e in self.entries], paths)
-        self.cmb_order.setCurrentIndex(max(0, self.cmb_order.findData(A.ORDER_BY)))   # as chosen there
+        self.cmb_order.setCurrentIndex(max(0, self.cmb_order.findData(A.order_by())))   # as chosen there
         for folder in chosen:
             self.add_slide(Path(folder))
 
@@ -1146,7 +1145,7 @@ class AtlasWindow(QMainWindow):
         self.cmb_order = QComboBox()
         self.cmb_order.addItem("by rows", "rows")
         self.cmb_order.addItem("by columns", "columns")
-        self.cmb_order.setCurrentIndex(max(0, self.cmb_order.findData(A.ORDER_BY)))
+        self.cmb_order.setCurrentIndex(max(0, self.cmb_order.findData(A.order_by())))
         self.cmb_order.setToolTip("How sections on a slide are numbered when found: rows from the top (left to\n"
                                   "right within a row), or columns from the left (top to bottom within a column).\n"
                                   "Changing it numbers this slide's sections again.")
@@ -2225,10 +2224,10 @@ class AtlasWindow(QMainWindow):
 
     def _order_by(self, by: str) -> None:
         """Number sections found from now on by rows or by columns, and this slide's sections so too."""
-        A.ORDER_BY = by if by in ORDERS else "rows"
-        self.settings.setValue("atlas/reading_order", A.ORDER_BY)
+        by = by if by in ORDERS else "rows"
+        self.settings.setValue("atlas/reading_order", by)
         self._reading_order()
-        self.status.showMessage(f"Sections numbered by {A.ORDER_BY}: this slide now, other slides when found or "
+        self.status.showMessage(f"Sections numbered by {by}: this slide now, other slides when found or "
                                 "with Reading order", 8000)
 
     def _reverse_order(self) -> None:

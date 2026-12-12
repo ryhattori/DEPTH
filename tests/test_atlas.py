@@ -205,7 +205,13 @@ check("by rows on the same slide", [grid.index(s) for s in A.order_sections(list
       == [0, 1, 2, 3, 4, 5])
 A.ORDER_BY = "columns"
 check("the default follows ORDER_BY", [grid.index(s) for s in A.order_sections(list(grid))] == [0, 3, 1, 4, 2, 5])
-A.ORDER_BY = "rows"
+A.ORDER_BY = None
+from depth_gui import atlaswindow as _aw  # noqa: E402
+_aw._settings().setValue("atlas/reading_order", "columns")
+check("not set here: the choice saved in the settings (as a process of its own, FathomScan's atlasprep, reads it)",
+      A.order_by() == "columns" and [grid.index(s) for s in A.order_sections(list(grid))] == [0, 3, 1, 4, 2, 5])
+_aw._settings().setValue("atlas/reading_order", "rows")
+check("and back to rows", A.order_by() == "rows" and [grid.index(s) for s in A.order_sections(list(grid))] == [0, 1, 2, 3, 4, 5])
 area_true = [np.sum(drawn > 0) * (UM_PX / 1000) ** 2 for _lab, drawn in TRUTH_LABELS]
 check("section areas measured", all(abs(s.area_mm2 - a) / a < 0.08 for s, a in zip(found, area_true)),
       str([(round(s.area_mm2, 1), round(a, 1)) for s, a in zip(found, area_true)]))
@@ -477,6 +483,13 @@ check("'by columns' numbers the slide by columns and is remembered",
 w.cmb_order.setCurrentIndex(w.cmb_order.findData("rows"))
 w.cmb_order.activated.emit(w.cmb_order.currentIndex())
 check("'by rows' back", [s.box for s in w.sections] == by_rows and AW.reading_order(w.settings) == "rows")
+_ch = w.cmb_channel.currentText()
+k_rows = A._found_key(w.slide, _ch, True, AW.OVERVIEW_PX)
+w.settings.setValue("atlas/reading_order", "columns")
+k_cols = A._found_key(w.slide, _ch, True, AW.OVERVIEW_PX)
+w.settings.setValue("atlas/reading_order", "rows")
+check("sections kept from a scan are found again when the numbering changes (rows' key as before)",
+      k_rows != k_cols and A._found_key(w.slide, _ch, True, AW.OVERVIEW_PX) == k_rows)
 w.chk_cells.setChecked(True)
 w.chk_out_labels.setChecked(True)
 w.chk_pos["473"].setChecked(True)                            # 473 is 385 at half the brightness: every cell positive

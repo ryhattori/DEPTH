@@ -13,7 +13,10 @@ section stay together in that section's place.
 
 Sections mounted in columns (top to bottom, then the next column to the right) are numbered that way
 when *by columns* is chosen, either when the slides are opened (*Each image is a slide with several
-sections, numbered by columns*) or beside *Reading order* in the window. Each column is then kept
+sections, numbered by columns*) or beside *Reading order* in the window. In FathomScan the same choice
+is also under *Then register the brain sections to an atlas* (*Sections mounted*), so that slides
+registered straight after a scan are numbered that way too. It is one setting wherever it is changed,
+kept on the computer for the next time. Each column is then kept
 straight in the same way, within half a section's width. Sections mounted in any other pattern (back
 and forth along the rows, for example) can be put in order in the list before they are placed. The
 list is described under [Changing what was found](#changing-what-was-found).
