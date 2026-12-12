@@ -30,7 +30,8 @@ from typing import Optional
 import numpy as np
 from scipy import ndimage
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QGuiApplication, QIcon, QImage, QPen, QPixmap, QTransform, QVector3D
+from PySide6.QtGui import (QBrush, QColor, QFont, QGuiApplication, QIcon, QImage, QPainter, QPen, QPixmap, QTransform,
+                           QVector3D)
 from PySide6.QtWidgets import (
     QGraphicsItem,
     QCheckBox, QComboBox, QCompleter, QFileDialog, QFormLayout, QGraphicsItem, QGraphicsSimpleTextItem,
@@ -450,6 +451,76 @@ def measure_cells(items: list, atlas, opts, progress=None) -> list:
     return [c for k in keys for c in _CELLS_KEPT.get(k, [])]
 
 
+HEAT = "By a measure"                  # the atlas's regions colored by what was measured in them (12 Dec 2026)
+HEAT_CMAP = "viridis"                  # dark to bright, even in lightness, and readable to the color-blind
+HEAT_NONE = (96, 96, 96)               # a region not measured
+
+
+def _heat_lut() -> np.ndarray:
+    from matplotlib import colormaps                            # noqa: PLC0415 - only when asked for
+    return (np.asarray(colormaps[HEAT_CMAP](np.linspace(0.0, 1.0, 256)))[:, :3] * 255.0).round().astype(np.uint8)
+
+
+class HeatAtlas:
+    """The atlas, its regions' colors those of a measure (`values`: {region id: value}, the regions as measured): a
+    region measured itself, or the nearest region above it that was (measured at a coarser level), on HEAT_CMAP from
+    the 2nd percentile of the values (dark) to the 98th (bright); HEAT_NONE where neither. Everything else is the
+    atlas's own."""
+
+    def __init__(self, atlas, values: dict, measure: str):
+        self._atlas = atlas
+        self.values = {int(k): float(v) for k, v in values.items()}
+        self.measure = measure
+        v = np.array(list(self.values.values()), float)
+        self.lo, self.hi = (float(np.percentile(v, 2)), float(np.percentile(v, 98))) if v.size else (0.0, 1.0)
+        if not self.hi > self.lo:
+            self.hi = self.lo + (abs(self.lo) or 1.0)
+        self.key = (measure, round(self.lo, 9), round(self.hi, 9), len(self.values))
+        self._lut = _heat_lut()
+        self._memo: dict = {}
+
+    def __getattr__(self, name):
+        return getattr(self._atlas, name)
+
+    def value(self, sid: int):
+        sid = int(sid)
+        if sid not in self._memo:
+            v = None
+            for p in reversed(self._atlas.path_of(sid) or [sid]):
+                if int(p) in self.values:
+                    v = self.values[int(p)]
+                    break
+            self._memo[sid] = v
+        return self._memo[sid]
+
+    def colour(self, sid: int) -> tuple:
+        v = self.value(sid)
+        if v is None:
+            return HEAT_NONE
+        t = min(1.0, max(0.0, (v - self.lo) / (self.hi - self.lo)))
+        return tuple(int(c) for c in self._lut[int(round(t * 255))])
+
+
+def heat_bar(lo: float, hi: float, what: str, width: int = 260, text=None) -> QPixmap:
+    """The color scale of HEAT: the bar from `lo` to `hi`, its ends' values and what it is."""
+    lut = _heat_lut()
+    h, bar = 34, 10
+    img = QImage(width, h, QImage.Format_ARGB32)
+    img.fill(Qt.transparent)
+    p = QPainter(img)
+    x0, x1 = 4, width - 4
+    for x in range(x0, x1):
+        c = lut[int(round((x - x0) / max(1, x1 - x0 - 1) * 255))]
+        p.setPen(QColor(int(c[0]), int(c[1]), int(c[2])))
+        p.drawLine(x, 2, x, 2 + bar)
+    p.setPen(text if text is not None else QColor(128, 128, 128))
+    p.drawText(QRectF(x0, 3 + bar, (x1 - x0) / 3, h - bar - 3), Qt.AlignLeft | Qt.AlignVCenter, f"{lo:.3g}")
+    p.drawText(QRectF(x1 - (x1 - x0) / 3, 3 + bar, (x1 - x0) / 3, h - bar - 3), Qt.AlignRight | Qt.AlignVCenter,
+               f"{hi:.3g}")
+    p.end()
+    return QPixmap.fromImage(img)
+
+
 class BrainExplorer(QMainWindow):
     """Rebuild a series' placed sections in the atlas's space and explore the brain."""
 
@@ -460,11 +531,14 @@ class BrainExplorer(QMainWindow):
     def __init__(self, items: list, atlas: A.Atlas, channels: list, colours: dict, spacing_um: float = 0.0,
                  voxel_um: float = 20.0, fill: str = "nearest", tissue_channel: Optional[str] = None,
                  name: str = "brain", parent=None, auto_build: bool = True, cell_options=None,
-                 embedded: bool = False) -> None:
+                 embedded: bool = False, measured=None) -> None:
         super().__init__(parent)
         if embedded:                          # a tab of the atlas window's (AtlasWindow._explore), not a window
             self.setWindowFlags(Qt.Widget)
         self.cell_options = cell_options      # the atlas window's measuring options (a callable), for the cells
+        self.measured = measured              # the atlas window's measured_rows(then): the regions colored by a measure
+        self._heat = None                     # HeatAtlas: the atlas with each region in its measure's color
+        self._heat_rows = None                # (rows, options, spacing) measured
         self._cells = None                    # the positive cells found: {"ap", "dv", "ml", "slide", "section", ...}
         self.settings = _settings()
         self.items = [it for it in items if it.section.placement is not None]
@@ -595,10 +669,32 @@ class BrainExplorer(QMainWindow):
         self.chk_atlas.toggled.connect(lambda on: (st.setValue("atlas/3d_show", bool(on)), self._atlas_controls(),
                                                    self._changed()))
         self.cmb_overlay = QComboBox()
-        self.cmb_overlay.addItems(["Outlines", "Regions"])
+        self.cmb_overlay.addItems(["Outlines", "Regions"] + ([HEAT] if self.measured is not None else []))
+        self.cmb_overlay.setToolTip("The atlas as outlines, as regions in the atlas's colors, or as regions colored by\n"
+                                    "what was measured in them over the whole series (Measurement options).")
         mode0 = str(st.value("atlas/3d_draw", "Outlines"))
         self.cmb_overlay.setCurrentText(mode0 if mode0 in ("Outlines", "Regions") else "Outlines")
-        self.cmb_overlay.currentTextChanged.connect(lambda t: (st.setValue("atlas/3d_draw", t), self._changed()))
+        self.cmb_overlay.currentTextChanged.connect(lambda t: (st.setValue("atlas/3d_draw", t), self._heat_mode()))
+        # by a measure: which, and its color scale
+        self.w_heat = QWidget()
+        hl = QVBoxLayout(self.w_heat)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hrow = QHBoxLayout()
+        self.cmb_heat = QComboBox()
+        self.cmb_heat.setToolTip("Each region's measure over all the sections, both sides together: counts and areas\n"
+                                 "added up, means and labeled shares weighted by area, densities over the sums. The\n"
+                                 "regions as measured (Measurement options' level); unmeasured ones gray.")
+        self.cmb_heat.currentIndexChanged.connect(lambda _i: self._heat_update())
+        b_heat = QPushButton("Measure again")
+        b_heat.setToolTip("Measure the sections again with the atlas window's Measurement options as they are now.")
+        b_heat.clicked.connect(lambda: self._heat_measure(again=True))
+        hrow.addWidget(self.cmb_heat, 1)
+        hrow.addWidget(b_heat)
+        hl.addLayout(hrow)
+        self.lbl_heat = QLabel("")
+        self.lbl_heat.setObjectName("hint")
+        hl.addWidget(self.lbl_heat)
+        self.w_heat.setVisible(False)
         self.btn_line = QPushButton("")
         self.btn_line.setFixedWidth(40)
         self.btn_line.setToolTip("The color of the atlas's outlines (shared with the atlas window).")
@@ -622,6 +718,7 @@ class BrainExplorer(QMainWindow):
         self.chk_names.toggled.connect(lambda _: self._changed())
         af.addRow(self.chk_atlas)
         af.addRow("Draw", self.cmb_overlay)
+        af.addRow(self.w_heat)
         af.addRow("Color", self.btn_line)
         af.addRow("Thickness", self.spn_line)
         af.addRow("Opacity", self.sld_alpha)
@@ -1132,8 +1229,72 @@ class BrainExplorer(QMainWindow):
         p.view.set_points(xs, ys)
 
     def _mode(self) -> str:
-        """How the atlas is drawn over the slices: "Outlines", "Regions", or "Off" (Show the atlas unticked)."""
-        return self.cmb_overlay.currentText() if self.chk_atlas.isChecked() else "Off"
+        """How the atlas is drawn over the slices: "Outlines", "Regions", HEAT, or "Off" (Show the atlas unticked)."""
+        m = self.cmb_overlay.currentText() if self.chk_atlas.isChecked() else "Off"
+        return "Regions" if m == HEAT and self._heat is None else m
+
+    def _draw_with(self, mode: str, cache):
+        """(atlas, mode drawn into the picture, cache) for composite_rgb8: by a measure, regions in its colors."""
+        if mode == HEAT:
+            sub = cache.setdefault(("heat", self._heat.key), {}) if isinstance(cache, dict) else cache
+            return self._heat, "Regions", sub
+        return self.atlas, AW.raster_mode(mode), cache
+
+    # ---- the regions colored by a measure
+    def _heat_mode(self) -> None:
+        on = self.cmb_overlay.currentText() == HEAT
+        self.w_heat.setVisible(on)
+        if on and self._heat_rows is None:
+            self._heat_measure()
+        self._changed()
+
+    def _heat_measure(self, again: bool = False) -> None:
+        if self.measured is None:
+            return
+        if again:
+            par = self.parent()
+            while par is not None and not hasattr(par, "_measured"):
+                par = par.parent()
+            if par is not None:
+                par._measured = None
+
+        def got(rows, opts, spacing):
+            from . import results as R                            # noqa: PLC0415
+            from .results_window import leaf_rows                 # noqa: PLC0415
+            regions = R.Regions(self.atlas)
+            rows = leaf_rows(list(rows), regions, getattr(opts, "level", None))
+            self._heat_rows = (rows, opts, spacing)
+            keep = self.cmb_heat.currentData()
+            self.cmb_heat.blockSignals(True)
+            self.cmb_heat.clear()
+            for m in R.measures(rows, spacing):
+                self.cmb_heat.addItem(m.short, m.key)
+            i = self.cmb_heat.findData(keep)
+            self.cmb_heat.setCurrentIndex(max(0, i))
+            self.cmb_heat.blockSignals(False)
+            self._heat_update()
+        self.measured(got)
+
+    def _heat_update(self) -> None:
+        if self._heat_rows is None or self.cmb_heat.currentData() is None:
+            self._heat = None
+            self.lbl_heat.setText("")
+            self._changed()
+            return
+        from . import results as R                                # noqa: PLC0415
+        rows, _opts, spacing = self._heat_rows
+        key = self.cmb_heat.currentData()
+        got = R.combine(rows, lambda r: (int(r["region_id"]),), spacing)
+        values = {rid: v.get(key) for (rid,), v in got.items() if v.get(key) is not None}
+        self._heat = HeatAtlas(self.atlas, values, key)
+        lo, hi = self._heat.lo, self._heat.hi
+        self.lbl_heat.setPixmap(heat_bar(lo, hi, self.cmb_heat.currentText(),
+                                         text=self.lbl_heat.palette().color(self.lbl_heat.foregroundRole())))
+        self.lbl_heat.setToolTip(f"{self.cmb_heat.currentText()}: {lo:.4g} (dark) to {hi:.4g} (bright) - the 2nd to\n"
+                                 f"98th percentile of the {len(values)} regions measured; gray: not measured.")
+        for p in self.panels.values():
+            p.look = None
+        self._changed()
 
     def _atlas_controls(self) -> None:
         on = self.chk_atlas.isChecked()
@@ -1283,7 +1444,8 @@ class BrainExplorer(QMainWindow):
         ranges = [self._gain_range(ch, *self._ranges[ch]) for ch in chans]
         mode, alpha = self._mode(), self.sld_alpha.value()
         view = self._view_mode()
-        look = ("volume", self._vol_gen, t if view == "slice" else (view, self._box()), tuple(chans), tuple(ranges), mode, alpha,
+        look = ("volume", self._vol_gen, t if view == "slice" else (view, self._box()), tuple(chans), tuple(ranges), mode,
+                self._heat.key if mode == HEAT else None, alpha,
                 tuple(self._picked), self.chk_names.isChecked(), AW.LINE_RGB, AW.LINE_WIDTH)
         changed = p.look != look              # the crosshair moved within the slice: the picture stays
         if changed:
@@ -1299,8 +1461,9 @@ class BrainExplorer(QMainWindow):
                 labels = self._projection_labels(n_ax)
                 labels = labels.T if tr else labels
                 cache = {}
+            at, rmode, cache = self._draw_with(mode, cache)
             rgb = composite_rgb8(vals, [self.colours.get(ch, (255, 255, 255)) for ch in chans], ranges, labels,
-                                 self.atlas, AW.raster_mode(mode), alpha / 100.0, self._sel_ids, cache, shape)
+                                 at, rmode, alpha / 100.0, self._sel_ids, cache, shape)
             p.view.clear_detail()
             p.view.setPixmap(QPixmap.fromImage(_qimage(rgb)))
             AW.show_outlines(p.view, labels, mode, alpha / 100.0)
@@ -1504,15 +1667,16 @@ class BrainExplorer(QMainWindow):
         chans = list(st["imgs"])
         ranges = [self._gain_range(ch, *self._native_range(ch, st)) for ch in chans]
         mode, alpha = self._mode(), self.sld_alpha.value()
-        look = ("native", st["serial"], tuple(ranges), mode, alpha, tuple(self._picked), self.chk_names.isChecked(),
+        look = ("native", st["serial"], tuple(ranges), mode, self._heat.key if mode == HEAT else None, alpha,
+                tuple(self._picked), self.chk_names.isChecked(),
                 AW.LINE_RGB, AW.LINE_WIDTH)
         changed = p.look != look              # the same section the same way: only the crosshair moves
         if changed:
             vals = [st["imgs"][ch] for ch in chans]
             labels = st["labels"]
+            at, rmode, ov = self._draw_with(mode, st["overlay"])
             rgb = composite_rgb8(vals, [self.colours.get(ch, (255, 255, 255)) for ch in chans], ranges, labels,
-                                 self.atlas, AW.raster_mode(mode), alpha / 100.0, self._sel_ids, st["overlay"],
-                                 labels.shape)
+                                 at, rmode, alpha / 100.0, self._sel_ids, ov, labels.shape)
             if st["flip"]:                 # mounted face down: shown the atlas's way round, like the other views
                 rgb, labels, vals = rgb[:, ::-1], labels[:, ::-1], [v[:, ::-1] for v in vals]
             p.view.setPixmap(QPixmap.fromImage(_qimage(rgb)))
@@ -1597,9 +1761,10 @@ class BrainExplorer(QMainWindow):
         x0, y0, x1, y1 = token[1]
         chans = list(token[2])
         mode = self._mode()
+        at, rmode, _c = self._draw_with(mode, None)
         rgb = composite_rgb8(crops, [self.colours.get(ch, (255, 255, 255)) for ch in chans],
-                             [self._gain_range(ch, *self._native_range(ch, st)) for ch in chans], labels, self.atlas,
-                             AW.raster_mode(mode), self.sld_alpha.value() / 100.0, self._sel_ids)
+                             [self._gain_range(ch, *self._native_range(ch, st)) for ch in chans], labels, at,
+                             rmode, self.sld_alpha.value() / 100.0, self._sel_ids)
         if st["flip"]:
             rgb, labels = rgb[:, ::-1], labels[:, ::-1]
         rect = QRectF(x0, y0, x1 - x0, y1 - y0)
@@ -1742,6 +1907,9 @@ class BrainExplorer(QMainWindow):
         side = "left" if pt[2] >= self.atlas.midline_ml_um else "right"
         where = f"AP {pt[0] / 1000:.2f}   DV {pt[1] / 1000:.2f}   ML {pt[2] / 1000:.2f} mm"
         region = f"{self.atlas.shown(sid)}  -  {self.atlas.name_of(sid)}  ({side})" if sid else "outside the brain"
+        if sid and self._mode() == HEAT:
+            v = self._heat.value(sid)
+            region += f"   {self.cmb_heat.currentText()}: " + ("not measured" if v is None else f"{v:.4g}")
         vals = "   ".join(f"{ch} {int(v[r, c])}" for ch, v in (p.values or {}).items())
         if getattr(p, "native", False):
             it = self._nat["item"]
@@ -1976,6 +2144,9 @@ class BrainExplorer(QMainWindow):
                            "projection_box_mm": dict(zip(AXIS_NAMES, box_mm)) if self._view_mode() != "slice" else None,
                            "cursor_um": [float(v) for v in self.cursor],
                            "picked": [self.atlas.shown(x) for x in self._picked], "files": {}}
+        if self._mode() == HEAT:
+            info["regions_colored_by"] = {"measure": self.cmb_heat.currentText(), "column": self._heat.measure,
+                                          "colormap": HEAT_CMAP, "dark": self._heat.lo, "bright": self._heat.hi}
         for name in list(self.panels) + ["3d"]:
             img = self.view_picture(name)
             if img is not None and not img.isNull():

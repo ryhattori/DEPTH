@@ -102,6 +102,28 @@ writes, into a folder you choose:
 The spacing between sections is *Spacing*, or, left at 0, the median distance between consecutive
 placed sections.
 
+## Plots and summary
+
+*Plots and summary…* measures as *Measure and export* does and shows the numbers as plots in a
+*Plots* tab. If nothing has changed since the last measuring, it reuses those numbers.
+
+| plot | what it shows |
+|---|---|
+| *Regions ranked* | the regions with the highest value, left and right side by side (or together, or one side). They can be the finest regions or merged to a level of the atlas, limited to those within one region, and limited to regions with enough tissue (*Smallest area*) |
+| *Layers of a region* | a cortical region's layers 1 to 6b. For a large region such as *Isocortex*, each layer is pooled over all its areas. A region without layers (the hippocampus) gives its parts instead |
+| *Along the series* | the value in each section, from front to back, for the regions listed (each with its subregions) |
+| *Left against right* | each region's left value against its right, with the line of equality. The regions furthest from it are named |
+| *Summary table* | the sections, the regions, the AP range and each measure over the whole series, both sides and each side, with the settings used |
+
+Each region's numbers over the series are added up as `atlas_regions_totals.csv` adds them: counts,
+areas and sums are added; means and labeled shares are weighted by area; densities and the share of
+positive cells are taken over the sums.
+
+*Save plot…* writes the plot as PDF, SVG or PNG (300 dpi), with its numbers as CSV beside it. In PDF
+and SVG the text stays text, so it can be edited in Illustrator or Inkscape. *Save numbers…* writes
+the CSV alone. *Save every plot…* writes every plot, as each is set, into one folder. *Open a table…*
+plots an `atlas_regions.csv` written before, from this series or another.
+
 ## Pictures
 
 *Export images…* saves each placed section (or the one shown) with the atlas over it as

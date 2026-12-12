@@ -567,6 +567,52 @@ check("unticked, a change of channel measures nothing", len(asked) == n_asked)
 X3.measure_cells = real_cells
 exc.close()
 
+print("\n== the regions colored by a measure ==")
+heat_rows = A.measure_items(items, atlas, A.MeasureOptions(channels=("385",), intensity=("mean",)))
+calls = []
+
+
+def _measured(then):
+    calls.append(1)
+    then(heat_rows, A.MeasureOptions(channels=("385",), intensity=("mean",)), 0.0)
+
+
+exh = X3.BrainExplorer(items, atlas, ["385", "473"], {"385": (0, 255, 255), "473": (0, 255, 0)}, voxel_um=50.0,
+                       name="heat", auto_build=False, measured=_measured)
+exh.rebuild(wait=True)
+app.processEvents()
+check("'By a measure' offered where the atlas window can measure",
+      exh.cmb_overlay.findText(X3.HEAT) >= 0 and ex.cmb_overlay.findText(X3.HEAT) < 0)
+exh.chk_atlas.setChecked(True)
+exh.cmb_overlay.setCurrentText(X3.HEAT)
+for _ in range(30):
+    app.processEvents()
+heat = exh._heat                                                # noqa: SLF001
+check("chosen: measured once, the measures offered, the regions colored",
+      calls == [1] and exh.cmb_heat.findData("385_mean") >= 0 and heat is not None and exh._mode() == X3.HEAT,
+      f"{calls} {heat}")
+means = {r: heat.value(r) for r in (100, 200, 300, 400, 500) if heat.value(r) is not None}
+order = sorted(means, key=means.get)
+cols = [sum(heat.colour(r)) for r in order]
+check("brighter regions in brighter colors (viridis, dark to bright)", len(means) >= 3 and cols == sorted(cols),
+      f"{means} {cols}")
+ps = exh.panels["sagittal"]
+exh.render_all()
+pix_heat = ps.view.pixmap().toImage()
+exh.cmb_overlay.setCurrentText("Regions")
+exh.render_all()
+check("the views drawn in the measure's colors, not the atlas's", pix_heat != ps.view.pixmap().toImage())
+exh.cmb_overlay.setCurrentText(X3.HEAT)
+for _ in range(30):
+    app.processEvents()
+check("chosen again: not measured again", calls == [1])
+r_, c_ = np.argwhere(ps.labels == 300)[0]
+exh._hover("sagittal", c_ + 0.5, r_ + 0.5)                     # noqa: SLF001
+check("hovering gives the region's value", "Mean intensity in 385:" in exh.readout.text(), exh.readout.text())
+info = json.loads(open(exh.save_views(TMP / "heat_views")[-1], encoding="utf-8").read())
+check("saved views say what colors the regions", info.get("regions_colored_by", {}).get("column") == "385_mean")
+exh.close()
+
 ex.close()
 
 print("\n== the registration window with a second slide ==")
@@ -662,6 +708,25 @@ table = list(csv.DictReader(open(out / "atlas_regions.csv", encoding="utf-8")))
 check("the series exported: one table over both slides, and its totals",
       sorted({r["slide"] for r in table}) == ["1", "2"] and (out / "atlas_regions_totals.csv").exists()
       and "atlas_series.json" in names_ and "slide2_atlas_registration.json" in names_, str(names_))
+measured_before = w._measured                                   # noqa: SLF001
+w._plots()                                                      # noqa: SLF001
+app.processEvents()
+pp = w._plots_panel                                             # noqa: SLF001
+check("Plots and summary after an export: its numbers, not measured again, in a Plots tab",
+      pp is not None and w._measured is measured_before and w.tabs.tabText(w.tabs.indexOf(pp)) == "Plots"
+      and len(pp.rows) == len(table), f"{pp} {len(pp.rows) if pp else ''} {len(table)}")
+w.chk_area.setChecked(not w.chk_area.isChecked())               # the options changed: measured again
+w._plots()                                                      # noqa: SLF001
+if w._worker is not None:                                       # noqa: SLF001
+    w._worker.wait(120000)                                      # noqa: SLF001
+for _ in range(20):
+    app.processEvents()
+check("an option changed: measured again, the same tab", w._measured is not measured_before   # noqa: SLF001
+      and w._plots_panel is pp and w.tabs.count() == 2)          # noqa: SLF001
+w.chk_area.setChecked(not w.chk_area.isChecked())
+w._close_tab(w.tabs.indexOf(pp))                                # noqa: SLF001
+app.processEvents()
+check("the Plots tab closes", w._plots_panel is None and w.tabs.count() == 1)   # noqa: SLF001
 w.close()
 check("saved: the series beside the first slide, each slide's registration beside its images",
       (win_dirs[0] / A.SERIES_FILE).exists() and all((d / AW.REGISTRATION_FILE).exists() for d in win_dirs))

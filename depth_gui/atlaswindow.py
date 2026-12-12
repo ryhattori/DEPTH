@@ -781,6 +781,8 @@ class AtlasWindow(QMainWindow):
         self._selected: Optional[int] = None     # the structure picked out by a click
         self._lm_items: list = []
         self._explorers: list = []
+        self._plots_panel = None                                # the Plots tab (results_window.py), when open
+        self._measured = None                                   # (what it was measured with, its rows): the last
         self._save_failed = False
         self._redraw_timer = QTimer(self)
         self._redraw_timer.setSingleShot(True)
@@ -1468,8 +1470,13 @@ class AtlasWindow(QMainWindow):
         b_images.setToolTip("Save each section with the atlas over it as an image (PNG or TIFF): this one or every\n"
                             "placed section, the atlas drawn as on screen, at the pixel size you choose.")
         b_images.clicked.connect(self._export_images)
-        both = row(b_explore, b_export, b_images, stretch_last=False)
-        for i in range(3):
+        b_plots = QPushButton("Plots and summary...")
+        b_plots.setToolTip("What is measured (as under Measurement options) by region, as plots: the regions\n"
+                           "ranked, a region's layers, along the series from front to back, left against right;\n"
+                           "and a summary table. Each plot saved as PDF, SVG or PNG with its numbers as CSV.")
+        b_plots.clicked.connect(lambda: self._plots())
+        both = row(b_explore, b_export, b_plots, b_images, stretch_last=False)
+        for i in range(4):
             both.layout().setStretch(i, 1)
         rv.addWidget(both)
         g_3d = folding("3d", "3D options")
@@ -4062,7 +4069,7 @@ class AtlasWindow(QMainWindow):
                              spacing_um=self.sp_spacing.value(), voxel_um=float(self.cmb_voxel.currentData()),
                              fill=self.cmb_fill.currentData(), tissue_channel=self.cmb_auto_channel.currentText(),
                              name=self._series_name(), parent=self, auto_build=auto_build,
-                             cell_options=self.options, embedded=True)
+                             cell_options=self.options, embedded=True, measured=self.measured_rows)
 
     def _explore(self, built=None, popup: bool = True) -> None:
         """Explore in 3D: a new explorer, in the window's 3-D tab (shown; the one there before closed) - or
@@ -4324,6 +4331,7 @@ class AtlasWindow(QMainWindow):
         entries = list(self.entries)
         spacing = self.sp_spacing.value() or A.estimate_spacing(placed)
         settings = self._series_settings()
+        measured_key = self._measure_key(placed, opts)
 
         def work(progress):
             out.mkdir(parents=True, exist_ok=True)
@@ -4334,6 +4342,7 @@ class AtlasWindow(QMainWindow):
                 rows = A.measure_items(placed, atlas, opts, progress, cells_out=cells_out,
                                        on_masks=(lambda it, lab: masks.append(A.write_cell_masks(out, it, lab)))
                                        if cells_out is not None else None)
+                self._measured = (measured_key, rows)           # the Plots tab takes them as they are
                 if want[0]:
                     files.append(A.write_csv(rows, out / "atlas_regions.csv"))
                     if len(placed) > 1:
@@ -4370,6 +4379,74 @@ class AtlasWindow(QMainWindow):
             QMessageBox.information(self, "Exported", f"{len(files)} files written to\n{out}")
         self._run(work, done, dlg, lambda msg: (dlg.close(), QMessageBox.warning(self, "Export failed", msg)))
         return None
+
+    # ---- the plots
+    @staticmethod
+    def _measure_key(placed: list, opts: A.MeasureOptions) -> str:
+        """What a measuring depends on: the settings and each section's placement (changed: measured again)."""
+        return repr((asdict(opts), [(it.slide_index, it.number, it.section.to_dict()) for it in placed]))
+
+    def _plots(self) -> None:
+        """Plots and summary: the measuring as Measure and export does it (or the last one, where nothing it
+        depends on has changed since), shown in a Plots tab."""
+        self.measured_rows(self._show_plots)
+
+    def measured_rows(self, then) -> None:
+        """then(rows, options, spacing) with the placed sections measured as Measure and export measures them -
+        the last measuring where nothing it depends on has changed since, else measured now (a progress window).
+        The Plots tab's and the 3-D explorer's coloring by a measure."""
+        if self.atlas is None:
+            QMessageBox.information(self, "No atlas", "Choose an atlas first.")
+            return
+        placed = self.items(placed_only=True)
+        if not placed:
+            QMessageBox.information(self, "Nothing placed", "Place the sections first.")
+            return
+        opts = self.options()
+        key = self._measure_key(placed, opts)
+        spacing = self.sp_spacing.value() or A.estimate_spacing(placed)
+        if self._measured is not None and self._measured[0] == key:
+            then(self._measured[1], opts, spacing)
+            return
+        atlas = self.atlas
+        dlg = ProgressDialog("Measuring the sections...", "", 0, len(placed), self)
+        dlg.setWindowModality(Qt.WindowModal)
+        dlg.setMinimumDuration(0)
+        dlg.setCancelButton(None)
+
+        def work(progress):
+            return A.measure_items(placed, atlas, opts, progress)
+
+        def done(rows):
+            dlg.close()
+            self._measured = (key, rows)
+            then(rows, opts, spacing)
+        self._run(work, done, dlg, lambda msg: (dlg.close(), QMessageBox.warning(self, "Measuring failed", msg)))
+
+    def _show_plots(self, rows: list, opts: A.MeasureOptions, spacing: float) -> None:
+        from .results_window import ResultsPanel, stamp           # noqa: PLC0415 - matplotlib only when asked for
+        source = stamp() + f", {self._series_name() or 'this series'}"
+        if self._plots_panel is not None and self.tabs.indexOf(self._plots_panel) >= 0:
+            self._plots_panel.measure_again = self._plots_again
+            self._plots_panel.set_rows(rows, source, asdict(opts), spacing)
+        else:
+            self._plots_panel = ResultsPanel(rows, self.atlas, spacing, source, asdict(opts),
+                                             measure_again=self._plots_again, folder=str(self.folder), parent=self)
+            self.tabs.addTab(self._plots_panel, "Plots")
+            self._plots_panel.closed.connect(self._plots_closed)
+        self.tabs.setCurrentWidget(self._plots_panel)
+
+    def _plots_again(self) -> None:
+        self._measured = None
+        self._plots()
+
+    def _plots_closed(self) -> None:
+        w, self._plots_panel = self._plots_panel, None
+        if w is not None:
+            i = self.tabs.indexOf(w)
+            if i > 0:
+                self.tabs.removeTab(i)
+            w.deleteLater()
 
     # ================================================================ plumbing
 

@@ -38,6 +38,17 @@ picked out - the layers of an area, or CA1, CA3 and the dentate gyrus - and they
 The list under it names them: double-click one to go to it, *Take out* drops those selected, *Let go*
 drops them all. *Names* writes the regions' acronyms over every view.
 
+## Regions colored by a measure
+
+*Draw* > *By a measure* colors every region by what was measured in it over the whole series, as set
+under *Measurement options*: cells or positive cells per mm², the share positive, labeled %, a mean
+intensity, an area or a volume. The list under *Draw* chooses the measure. The colors run from dark
+to bright (viridis), from the 2nd to the 98th percentile of the regions' values, and the scale under the
+list gives the two ends. A region not measured is gray. Hovering gives the region's value. The regions
+are as measured: at a coarser level of the atlas, a region's subregions take its color. *Measure
+again* measures anew after the options or a placement change. The numbers are those of
+[Plots and summary](measuring.md#plots-and-summary), with both hemispheres together.
+
 ## Positive cells
 
 *Positive cells* marks the positive cells as dots on the views, found and scored as *Cells in* and

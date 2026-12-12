@@ -28,6 +28,7 @@ gui = [
     "PySide6>=6.5",
     "tifffile>=2023.7.10",
     "numba>=0.59",
+    "matplotlib>=3.8",         # Results > Plots and summary (results.py), the 3-D view's color scale
     "numpy<2",                 # under numpy 2 the compiled loops differ from numpy's own in the last bit (not yet ported)
 ]
 # Readers of microscope files other than TIFF (OME-TIFF, NDPI, SVS, SCN, QPTIFF, LSM), PNG and JPEG.

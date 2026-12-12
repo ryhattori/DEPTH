@@ -920,6 +920,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#plots-and-summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plots and summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#pictures" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1322,6 +1333,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#plots-and-summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plots and summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#pictures" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1536,6 +1558,46 @@ the outline.</p>
 </table>
 <p>The spacing between sections is <em>Spacing</em>, or, left at 0, the median distance between consecutive
 placed sections.</p>
+<h2 id="plots-and-summary">Plots and summary<a class="headerlink" href="#plots-and-summary" title="Permanent link">&para;</a></h2>
+<p><em>Plots and summary…</em> measures as <em>Measure and export</em> does and shows the numbers as plots in a
+<em>Plots</em> tab. If nothing has changed since the last measuring, it reuses those numbers.</p>
+<table>
+<thead>
+<tr>
+<th>plot</th>
+<th>what it shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><em>Regions ranked</em></td>
+<td>the regions with the highest value, left and right side by side (or together, or one side). They can be the finest regions or merged to a level of the atlas, limited to those within one region, and limited to regions with enough tissue (<em>Smallest area</em>)</td>
+</tr>
+<tr>
+<td><em>Layers of a region</em></td>
+<td>a cortical region's layers 1 to 6b. For a large region such as <em>Isocortex</em>, each layer is pooled over all its areas. A region without layers (the hippocampus) gives its parts instead</td>
+</tr>
+<tr>
+<td><em>Along the series</em></td>
+<td>the value in each section, from front to back, for the regions listed (each with its subregions)</td>
+</tr>
+<tr>
+<td><em>Left against right</em></td>
+<td>each region's left value against its right, with the line of equality. The regions furthest from it are named</td>
+</tr>
+<tr>
+<td><em>Summary table</em></td>
+<td>the sections, the regions, the AP range and each measure over the whole series, both sides and each side, with the settings used</td>
+</tr>
+</tbody>
+</table>
+<p>Each region's numbers over the series are added up as <code>atlas_regions_totals.csv</code> adds them: counts,
+areas and sums are added; means and labeled shares are weighted by area; densities and the share of
+positive cells are taken over the sums.</p>
+<p><em>Save plot…</em> writes the plot as PDF, SVG or PNG (300 dpi), with its numbers as CSV beside it. In PDF
+and SVG the text stays text, so it can be edited in Illustrator or Inkscape. <em>Save numbers…</em> writes
+the CSV alone. <em>Save every plot…</em> writes every plot, as each is set, into one folder. <em>Open a table…</em>
+plots an <code>atlas_regions.csv</code> written before, from this series or another.</p>
 <h2 id="pictures">Pictures<a class="headerlink" href="#pictures" title="Permanent link">&para;</a></h2>
 <p><em>Export images…</em> saves each placed section (or the one shown) with the atlas over it as
 on screen - outlines or regions, at the opacity and color set above the section - at 1 to 20 µm a
