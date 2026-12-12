@@ -76,6 +76,31 @@ slide.turn = 1
 ov, step = slide.overview("385", 40)
 check("an overview too", np.array_equal(ov, old_crop(slide, "385", 0, slide.shape[0], 0, slide.shape[1], step)))
 
+# the file's rows read whole (one long read for many rows) or a row at a time: the same pixels either way
+d = Path(tempfile.mkdtemp(prefix="fathomscan_rows_test_"))
+rng = np.random.default_rng(3)
+tifffile.imwrite(d / "rows.tif", rng.integers(0, 65535, (700, 900), dtype=np.uint16))
+mm = tifffile.memmap(d / "rows.tif", mode="r")
+fr = A._FileRows.of(mm)
+check("a stitched tif's rows read from the file itself", isinstance(fr, A._FileRows))
+keep = (A.WHOLE_ROWS_BYTES, A.WHOLE_ROWS_FRACTION, A._FileRows.CHUNK)
+bad = []
+try:
+    for whole_bytes, frac in ((64 << 20, 6), (1, 1), (1 << 13, 6)):  # whole rows always, never, sometimes
+        A.WHOLE_ROWS_BYTES, A.WHOLE_ROWS_FRACTION = whole_bytes, frac
+        A._FileRows.CHUNK = int(rng.integers(3000, 60000))          # many reads a crop, rows split between them
+        for _ in range(300):
+            r0, c0 = int(rng.integers(0, 650)), int(rng.integers(0, 880))
+            r1, c1 = r0 + int(rng.integers(1, 200)), c0 + int(rng.integers(1, 300))
+            rs, cs = int(rng.integers(1, 14)), int(rng.integers(1, 14))
+            a, b = fr[r0:r1:rs, c0:c1:cs], np.asarray(mm[r0:r1:rs, c0:c1:cs])
+            if a.shape != b.shape or not np.array_equal(a, b):
+                bad.append((whole_bytes, r0, r1, rs, c0, c1, cs))
+finally:
+    A.WHOLE_ROWS_BYTES, A.WHOLE_ROWS_FRACTION, A._FileRows.CHUNK = keep
+    del fr, mm
+check("rows read whole or one by one, every step: the file's pixels, 900 reads", not bad, str(bad[:2]))
+
 print("")
 if FAILURES:
     print(f"{len(FAILURES)} FAILED: " + "; ".join(FAILURES))

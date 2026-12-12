@@ -102,6 +102,10 @@ writes, into a folder you choose:
 The spacing between sections is *Spacing*, or, left at 0, the median distance between consecutive
 placed sections.
 
+While it measures, a window shows how many sections are done. *Cancel* in it stops the measuring:
+the sections under way finish the step they are in, and no tables are written (with Cellpose's
+cells, the masks of the sections already done stay in the folder).
+
 ## Plots and summary
 
 *Plots and summary…* measures as *Measure and export* does and shows the numbers as plots in a

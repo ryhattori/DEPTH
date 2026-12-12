@@ -324,7 +324,7 @@ compile((out / "open_in_napari.py").read_text(), "open_in_napari.py", "exec")
 check("the napari script is valid Python", True)
 
 print("\n== exploring ==")
-from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton  # noqa: E402
 app = QApplication.instance() or QApplication([])
 A.ATLASES[S.NAME] = "Synthetic test atlas, 50 µm"
 from depth_gui import atlas3d as X3  # noqa: E402
@@ -724,6 +724,41 @@ for _ in range(20):
 check("an option changed: measured again, the same tab", w._measured is not measured_before   # noqa: SLF001
       and w._plots_panel is pp and w.tabs.count() == 2)          # noqa: SLF001
 w.chk_area.setChecked(not w.chk_area.isChecked())
+try:                                                            # the measuring itself: stopped when asked
+    A.measure_items(w.items(placed_only=True), w.atlas, w.options(), stop=lambda: True)
+    stopped = False
+except A.Cancelled:
+    stopped = True
+check("measuring asked to stop: Cancelled, no rows", stopped)
+kept = w._measured                                              # noqa: SLF001
+w.chk_tissue.setChecked(not w.chk_tissue.isChecked())          # changed: measured anew - and canceled at once
+real_measure = A.measure_items
+
+
+def _slow_measure(*a, stop=None, **k):                          # a long measuring: held until Cancel is pressed
+    t0 = _time.time()
+    while not (stop and stop()) and _time.time() - t0 < 20:
+        _time.sleep(0.01)
+    return real_measure(*a, stop=stop, **k)
+
+
+A.measure_items = _slow_measure
+w._plots()                                                      # noqa: SLF001
+from depth_gui.widgets import ProgressDialog  # noqa: E402
+dlgs = [d for d in w.findChildren(ProgressDialog) if d.isVisible()]
+for d in dlgs:
+    d.findChild(QPushButton).click()                            # as a user does
+app.processEvents()
+canceled_btn = dlgs and not dlgs[-1].findChild(QPushButton).isEnabled()
+if w._worker is not None:                                       # noqa: SLF001
+    w._worker.wait(120000)                                      # noqa: SLF001
+for _ in range(20):
+    app.processEvents()
+check("Cancel in the measuring window: stopped, the last numbers kept, nothing shown",
+      dlgs and canceled_btn and w._measured is kept and not any(d.isVisible() for d in dlgs)   # noqa: SLF001
+      and "canceled" in w.status.currentMessage(), f"{len(dlgs)} {canceled_btn} {w.status.currentMessage()}")
+A.measure_items = real_measure
+w.chk_tissue.setChecked(not w.chk_tissue.isChecked())
 w._close_tab(w.tabs.indexOf(pp))                                # noqa: SLF001
 app.processEvents()
 check("the Plots tab closes", w._plots_panel is None and w.tabs.count() == 1)   # noqa: SLF001

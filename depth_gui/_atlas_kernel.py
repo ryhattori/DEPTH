@@ -1236,3 +1236,98 @@ def unmix_view_block_sums(tsrc, ssrc, k, h, w, step, f, frac, bg, sums):
         sums[nbr - 1, nbc - 1] += pr * pc * np.int64(
             _unmixed_px(_view_px(tsrc, k, h, w, (nr - 1) * step, (nc - 1) * step),
                         _view_px(ssrc, k, h, w, (nr - 1) * step, (nc - 1) * step), frac, bg))
+
+
+@njit(nogil=True, cache=True)
+def _reflect(i, n):
+    """ndimage's "reflect" edge: index i of a line n long, mirrored about its ends (d c b a | a b c d | d c b a)."""
+    while i < 0 or i >= n:
+        if i < 0:
+            i = -i - 1
+        if i >= n:
+            i = 2 * n - i - 1
+    return i
+
+
+@njit(nogil=True, cache=True)
+def gauss_down(x, wt, out):
+    """ndimage.correlate1d(x, wt, axis=0) for a float32 x and symmetric float64 weights wt (2r + 1), edges
+    "reflect", into float32 out: ndimage's own sum for symmetric weights - x * wt[r], then the pairs from the
+    farthest in, (x[i - t] + x[i + t]) * wt[r - t] for t = r .. 1 - in float64, so to the last bit."""
+    h, w = x.shape
+    r = (wt.shape[0] - 1) // 2
+    acc = np.empty(w, np.float64)
+    for i in range(h):
+        c = wt[r]
+        for j in range(w):
+            acc[j] = np.float64(x[i, j]) * c
+        for t in range(r, 0, -1):
+            a = _reflect(i - t, h)
+            b = _reflect(i + t, h)
+            k = wt[r - t]
+            for j in range(w):
+                acc[j] += (np.float64(x[a, j]) + np.float64(x[b, j])) * k
+        for j in range(w):
+            out[i, j] = np.float32(acc[j])
+
+
+@njit(nogil=True, cache=True)
+def gauss_across(x, wt, out):
+    """gauss_down() along each row (axis 1)."""
+    h, w = x.shape
+    r = (wt.shape[0] - 1) // 2
+    line = np.empty(w + 2 * r, np.float64)
+    for i in range(h):
+        for j in range(w + 2 * r):
+            line[j] = np.float64(x[i, _reflect(j - r, w)])
+        for j in range(w):
+            acc = line[j + r] * wt[r]
+            for t in range(r, 0, -1):
+                acc += (line[j + r - t] + line[j + r + t]) * wt[r - t]
+            out[i, j] = np.float32(acc)
+
+
+@njit(nogil=True, cache=True)
+def box_extreme(x, r, out, take_max):
+    """ndimage.maximum_filter(x, size=2r + 1) (minimum_filter, take_max False) into out, for x without NaN:
+    the windows cut short at x's edges, which is what its "reflect" edges come to (a mirrored value is one
+    the window holds anyway) - along each row, then down the columns."""
+    h, w = x.shape
+    k = 2 * r + 1
+    m = -(-(w + 2 * r) // k) * k
+    pad, g, hh = np.empty(m, x.dtype), np.empty(m, x.dtype), np.empty(m, x.dtype)
+    tmp = np.empty((h, w), x.dtype)
+    if take_max:
+        pad[:] = -np.inf if x.dtype.kind == "f" else 0
+    else:
+        pad[:] = np.inf if x.dtype.kind == "f" else 255
+    for i in range(h):
+        _row_extreme(x[i], r, pad, g, hh, tmp[i], take_max)
+    _down_columns(tmp, r, out, take_max)
+
+
+@njit(nogil=True, cache=True)
+def nuclei_strip(sub, w1, w2, floor, r_peak, r_edge, dog, tissue, peak):
+    """detect_nuclei's band-pass of one strip `sub` (float32, finite): dog = gauss(w1) - gauss(w2); tissue
+    where gauss(w2) > floor everywhere within r_edge (a square); peak where dog is the largest within r_peak
+    (a square), above 0 and in the tissue - as ndimage's filters give them, to the last bit."""
+    h, w = sub.shape
+    t1 = np.empty((h, w), np.float32)
+    g1 = np.empty((h, w), np.float32)
+    g2 = np.empty((h, w), np.float32)
+    gauss_down(sub, w1, t1)
+    gauss_across(t1, w1, g1)
+    gauss_down(sub, w2, t1)
+    gauss_across(t1, w2, g2)
+    above = np.empty((h, w), np.uint8)
+    for i in range(h):
+        for j in range(w):
+            dog[i, j] = g1[i, j] - g2[i, j]
+            above[i, j] = 1 if g2[i, j] > floor else 0
+    low = np.empty((h, w), np.uint8)
+    box_extreme(above, r_edge, low, False)
+    box_extreme(dog, r_peak, t1, True)
+    for i in range(h):
+        for j in range(w):
+            tissue[i, j] = low[i, j] > 0
+            peak[i, j] = dog[i, j] == t1[i, j] and dog[i, j] > 0 and low[i, j] > 0

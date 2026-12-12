@@ -145,6 +145,8 @@ def warm_kernels() -> bool:
         k.take_top16(vals.view(np.uint32), vals, 0, np.zeros(4, np.float32), 0)
         k.local_max3(np.zeros((3, 3), np.float32), 1, 2, np.zeros((1, 3), bool))
         k.box_opening(np.zeros((3, 3), np.float32), 1, np.zeros((3, 3), np.float32))
+        k.nuclei_strip(np.zeros((3, 3), np.float32), np.ones(3), np.ones(3), np.float32(0), 1, 1,
+                       np.zeros((3, 3), np.float32), np.zeros((3, 3), bool), np.zeros((3, 3), bool))
         k.group_percentiles(grouped, starts, np.array([0.5]), np.zeros((1, 1)))
         k.sort_runs_u16(grouped, starts)
         k.union_percentiles(grouped, starts, np.zeros(1, np.int64), np.array([0, 1], np.int64), np.array([0.5]),
@@ -11502,10 +11504,26 @@ def detect_nuclei(img: np.ndarray, um_per_px: float, diameter_um: float = 8.0, k
     n = max(1, min(workers, h // max(1, 8 * halo)))
     cuts = np.linspace(0, h, n + 1).astype(int)
 
+    kern = _kernels()
+    fast = kern is not None and bool(np.isfinite(img).all()) and size % 2 == 1
+    if fast:                                                   # the compiled band-pass: ndimage's sums, its order
+        from scipy.ndimage._filters import _gaussian_kernel1d  # noqa: PLC0415
+        w1, w2 = (np.ascontiguousarray(_gaussian_kernel1d(s, 0, int(4.0 * float(s) + 0.5))[::-1], np.float64)
+                  for s in (s1, s2))
+        floor32 = np.float32(floor)                            # as numpy compares float32 pixels with it
+
     def strip(i):
         a, b_ = int(cuts[i]), int(cuts[i + 1])
         lo, hi = max(0, a - halo), min(h, b_ + halo)
         sub = img[lo:hi]
+        if fast:
+            sub = np.ascontiguousarray(sub)
+            dog = np.empty(sub.shape, np.float32)
+            tissue = np.empty(sub.shape, bool)
+            peak = np.empty(sub.shape, bool)
+            kern.nuclei_strip(sub, w1, w2, floor32, (size - 1) // 2, edge, dog, tissue, peak)
+            sl = slice(a - lo, b_ - lo)
+            return dog[sl], tissue[sl], peak[sl]
         g2 = ndimage.gaussian_filter(sub, s2)
         dog = ndimage.gaussian_filter(sub, s1) - g2
         tissue = ndimage.minimum_filter((g2 > floor).view(np.uint8), size=2 * edge + 1) > 0
@@ -12042,9 +12060,107 @@ def _measure_threads(items: list, opts: "MeasureOptions") -> int:
     return max(1, min(n, len(items)))
 
 
-def _measure_side_by_side(items, atlas, opts, progress, cells_out, cells_out_positive, on_masks, threads) -> list:
+def _full_res_needs(opts: "MeasureOptions", channels) -> list:
+    """The channels measure_items reads a section of at full resolution, in the order it first needs them."""
+    stats = tuple(opts.intensity) if opts.channels else ()
+    need = [c for c in (opts.channels if stats else ()) if c in channels]
+    want_cells = bool(opts.cells and opts.cell_channel)
+    if want_cells:
+        need.append(opts.cell_channel)
+        need += [c for c in opts.positive_channels if c != opts.cell_channel and c in channels]
+    if "labelled" in stats and need:                         # labeled %: its body map's reference channel
+        ref = opts.tissue_channel or opts.cell_channel or need[0]
+        if ref in channels:
+            need.append(ref)
+    return list(dict.fromkeys(need))
+
+
+def _read_plan(it, opts: "MeasureOptions"):
+    """(rows, columns, channels) of a section's full-resolution reads in measure_items - its box on the label grid
+    (section_labels), clipped to the slide as crop() clips it - or None where they are not known before measuring
+    (a section in pieces: its frame and its pages are worked out as it is measured)."""
+    slide, s = it.slide, it.section
+    if not isinstance(slide, Slide) or getattr(s, "pieces", None):
+        return None
+    step = max(1, int(round(opts.label_um / slide.um_per_px)))
+    r0, c0, r1, c1 = s.box
+    gh, gw = int(math.ceil((r1 - r0) / step)), int(math.ceil((c1 - c0) / step))
+    need = _full_res_needs(opts, slide.channels)
+    if not need:
+        return None
+    return (r0, r0 + gh * step), (c0, c0 + gw * step), need
+
+
+PREFETCH_AHEAD = 2               # sections read ahead of those being measured (measure_items' reader)
+
+
+class _Prefetch:
+    """measure_items' reader: each section's full-resolution channels read on a thread of its own, one section
+    after another in the series' order, while the sections before are measured - one stream of reads at a time,
+    which a hard disk serves far faster than several threads' reads at once (12 Dec 2026, a USB disk: two threads
+    reading one section's channels side by side got 14 MB/s, one alone 37-60). At most `ahead` sections read and
+    not yet taken are held. A section's reads are those it would make itself (the same crop() calls), so the
+    pixels are the same; a section without a plan (_read_plan) reads its own."""
+
+    def __init__(self, items: list, opts: "MeasureOptions", ahead: int = PREFETCH_AHEAD, stop=None):
+        self.items, self.ahead, self.stop = items, max(1, int(ahead)), stop
+        self.plans = [_read_plan(it, opts) for it in items]
+        self.got: dict = {}
+        self.error = None
+        self.closed = False
+        self.cond = threading.Condition()
+        self.thread = threading.Thread(target=self._run, name="measure-reader", daemon=True)
+        self.thread.start()
+
+    def _run(self) -> None:
+        try:
+            for i, (it, plan) in enumerate(zip(self.items, self.plans)):
+                if plan is None:
+                    continue
+                with self.cond:
+                    while len(self.got) >= self.ahead and not self.closed:
+                        self.cond.wait(0.2)
+                    if self.closed:
+                        return
+                if self.stop is not None and self.stop():
+                    return
+                (a, b), (c, d), need = plan
+                imgs = {ch: it.slide.crop(ch, a, b, c, d, 1) for ch in need}
+                with self.cond:
+                    self.got[i] = (plan, imgs)
+                    self.cond.notify_all()
+        except BaseException as exc:                           # noqa: BLE001 - given to the section that waits
+            with self.cond:
+                self.error = exc
+                self.cond.notify_all()
+
+    def take(self, i: int):
+        """Section i's (plan, images) once read, or None (no plan: it reads its own)."""
+        if self.plans[i] is None:
+            return None
+        with self.cond:
+            while i not in self.got:
+                if self.error is not None:
+                    raise self.error
+                if self.closed or (self.stop is not None and self.stop()):
+                    raise Cancelled("measuring canceled")
+                self.cond.wait(0.2)
+            out = self.got.pop(i)
+            self.cond.notify_all()
+            return out
+
+    def close(self) -> None:
+        with self.cond:
+            self.closed = True
+            self.got.clear()
+            self.cond.notify_all()
+
+
+def _measure_side_by_side(items, atlas, opts, progress, cells_out, cells_out_positive, on_masks, threads,
+                          stop=None) -> list:
     """measure_items, several sections at once: each section as measure_items measures it alone, the rows and the
-    cells put together in the sections' order - what one at a time gives."""
+    cells put together in the sections' order - what one at a time gives. `stop()` true: Cancelled, the sections
+    not begun left alone and those under way stopped at their next step."""
     from concurrent.futures import ThreadPoolExecutor         # noqa: PLC0415
     lock = threading.Lock()
     done = [0]
@@ -12053,17 +12169,29 @@ def _measure_side_by_side(items, atlas, opts, progress, cells_out, cells_out_pos
         with lock:                                             # the caller's own work (a file written): one at a time
             on_masks(it, lab)
 
+    reader = _Prefetch(items, opts, PREFETCH_AHEAD, stop)
+    index = {id(it): i for i, it in enumerate(items)}
+
     def one(it):
         cells = [] if cells_out is not None else None
         got = measure_items([it], atlas, opts, None, cells_out=cells, cells_out_positive=cells_out_positive,
-                            on_masks=masks if on_masks is not None else None)
+                            on_masks=masks if on_masks is not None else None, stop=stop,
+                            _read=reader.take(index[id(it)]))
         with lock:
             done[0] += 1
             if progress:
                 progress(done[0], len(items))
         return got, cells
-    with ThreadPoolExecutor(threads, thread_name_prefix="measure-sections") as pool:
+    pool = ThreadPoolExecutor(threads, thread_name_prefix="measure-sections")
+    try:
         parts = list(pool.map(one, items))
+    except BaseException:
+        reader.close()
+        pool.shutdown(wait=True, cancel_futures=True)           # those not begun dropped, those under way stopped
+        _release_items(items)
+        raise
+    reader.close()
+    pool.shutdown(wait=True)
     _release_items(items)
     rows = []
     for got, cells in parts:
@@ -12232,7 +12360,8 @@ def _layered(slide, s, labels: np.ndarray, hemi: np.ndarray, upx: float) -> tupl
 
 def measure_items(items: list, atlas: Atlas, opts: MeasureOptions,
                   progress: Optional[Callable[[int, int], None]] = None, cells_out: Optional[list] = None,
-                  cells_out_positive: bool = False, on_masks: Optional[Callable] = None) -> list:
+                  cells_out_positive: bool = False, on_masks: Optional[Callable] = None,
+                  stop: Optional[Callable[[], bool]] = None, _read=None) -> list:
     """One row per section x region (x hemisphere): the chosen areas, intensities and cell counts - and, with
     `opts.positive_channels`, how many of the cells are positive in each (cell_signals over
     `opts.positive_threshold`), and in all of them: counts, the share of the cells (%) and per mm2.
@@ -12245,14 +12374,38 @@ def measure_items(items: list, atlas: Atlas, opts: MeasureOptions,
     and its signal in each positive channel and whether it is positive. `cells_out_positive`: only the cells positive
     in every positive channel go there (the 3D explorer's dots). With Cellpose's cells (their masks kept), a marker
     is measured inside each cell's own mask where `opts.positive_measure` is "mask", the table has each cell's
-    area, and `on_masks(item, label image)` is called with each section's masks (write_cell_masks)."""
+    area, and `on_masks(item, label image)` is called with each section's masks (write_cell_masks).
+    `stop`: asked before each section and between a section's steps - true, the measuring ends with Cancelled.
+    Each section's channels are read once (a reader thread reads the next sections while one is measured,
+    _Prefetch); `_read` is a single section's reads made ahead (_measure_side_by_side's reader)."""
     rows = []
     items = [it for it in items if it.section.enabled and it.section.placement is not None]
+
+    def check():
+        if stop is not None and stop():
+            raise Cancelled("measuring canceled")
     threads = _measure_threads(items, opts)
     if threads > 1:
-        return _measure_side_by_side(items, atlas, opts, progress, cells_out, cells_out_positive, on_masks, threads)
+        return _measure_side_by_side(items, atlas, opts, progress, cells_out, cells_out_positive, on_masks, threads,
+                                     stop)
+    reader = _Prefetch(items, opts, PREFETCH_AHEAD, stop) if len(items) > 1 else None
+    try:
+        return _measure_each(items, atlas, opts, progress, cells_out, cells_out_positive, on_masks, check, reader,
+                             _read)
+    finally:
+        if reader is not None:
+            reader.close()
+
+
+def _measure_each(items, atlas, opts, progress, cells_out, cells_out_positive, on_masks, check, reader,
+                  read_one) -> list:
+    """measure_items' sections one after another (its arguments; `reader` the sections' reads made ahead, or
+    `read_one` a single section's)."""
+    rows = []
     stats = tuple(opts.intensity) if opts.channels else ()
     for n, it in enumerate(items, 1):
+        check()
+        ahead = reader.take(n - 1) if reader is not None else (read_one if len(items) == 1 else None)
         slide, s = it.slide, it.section
         if n > 1 and slide is not items[n - 2].slide:
             _release_items([items[n - 2]])                     # a slide read through: its pages are let go
@@ -12264,10 +12417,21 @@ def measure_items(items: list, atlas: Atlas, opts: MeasureOptions,
         gh, gw = labels.shape
         r0, c0 = s.box[0], s.box[1]
         rr, cc = (r0, r0 + gh * step), (c0, c0 + gw * step)
+        pre: dict = {}                                          # each channel at full resolution, read once
+        if ahead is not None and not layered and ahead[0][:2] == (rr, cc):
+            pre.update(ahead[1])
+        needs = _full_res_needs(opts, slide.channels)
         if opts.tissue_only:
             ref_ch = (opts.tissue_channel or opts.cell_channel
                       or (opts.channels[0] if opts.channels else slide.channels[0]))
-            dec = slide.crop(ref_ch, rr[0], rr[1], cc[0], cc[1], step)
+            if ref_ch in needs and isinstance(slide, Slide):   # read at full resolution anyway: every step-th of it
+                # (a slide's own pixels only: a section in pieces is put together at each step on its own, not as
+                # every step-th pixel of it put together at full resolution)
+                dec = (pre[ref_ch] if ref_ch in pre else slide.crop(ref_ch, rr[0], rr[1], cc[0], cc[1], 1))
+                pre[ref_ch] = dec
+                dec = np.ascontiguousarray(dec[::step, ::step])
+            else:
+                dec = slide.crop(ref_ch, rr[0], rr[1], cc[0], cc[1], step)
             t = tissue_mask(dec, upx)
             if t is not None:
                 keep = np.zeros(labels.shape, bool)
@@ -12305,16 +12469,20 @@ def measure_items(items: list, atlas: Atlas, opts: MeasureOptions,
             kern.expand_blocks(key, step, out)
             return out
         full_key = {shape_fr: expanded(shape_fr)}
-
-        pre: dict = {}                                          # channels read together (a section in pieces)
+        read_lock = {ch: threading.Lock() for ch in slide.channels}
+        key_lock = threading.Lock()
 
         def full_res(ch):
-            img = pre.get(ch)
-            if img is None:
-                img = slide.crop(ch, rr[0], rr[1], cc[0], cc[1], 1)
-            if img.shape not in full_key:
-                full_key[img.shape] = expanded(img.shape)
-            return img, full_key[img.shape]
+            """The channel at full resolution - read once a section (the threads that ask for it at once wait for
+            the one read), and the key at its pixels."""
+            with read_lock.get(ch) or threading.Lock():
+                img = pre.get(ch)
+                if img is None:
+                    img = pre[ch] = slide.crop(ch, rr[0], rr[1], cc[0], cc[1], 1)
+            with key_lock:
+                if img.shape not in full_key:
+                    full_key[img.shape] = expanded(img.shape)
+                return img, full_key[img.shape]
         qs = [q for q in ("median", "p95") if q in stats]
         q_frac = np.array([0.5 if q == "median" else 0.95 for q in qs])
         hemis = (1, 2) if opts.hemispheres else (0,)
@@ -12329,6 +12497,7 @@ def measure_items(items: list, atlas: Atlas, opts: MeasureOptions,
 
         def one_channel(ch):
             """A channel's counts and sums per key (and its values grouped by key, and their percentiles)."""
+            check()
             img, kf = full_res(ch)
             v, kf = np.ascontiguousarray(img, np.float32).ravel(), np.ascontiguousarray(kf).ravel()
             if kern is not None:
@@ -12369,13 +12538,14 @@ def measure_items(items: list, atlas: Atlas, opts: MeasureOptions,
             need = list(todo) + ([opts.cell_channel] if want_cells else [])
             if want_cells:
                 need += [c for c in opts.positive_channels if c != opts.cell_channel and c in slide.channels]
-            need = list(dict.fromkeys(need))
+            need = [c for c in dict.fromkeys(need) if c not in pre]
             if len(need) > 1:
                 pre.update(slide.crop_many(need, rr[0], rr[1], cc[0], cc[1], 1))
 
         lab_box = [None]                                        # Cellpose's masks of this section
 
         def cells():
+            check()
             img, _kf = full_res(opts.cell_channel)
             if getattr(opts, "cell_method", "nuclei") == "cellpose":
                 from . import cellposefinder  # noqa: PLC0415
@@ -12404,6 +12574,7 @@ def measure_items(items: list, atlas: Atlas, opts: MeasureOptions,
         else:
             chan = {ch: one_channel(ch) for ch in todo}
             rc = cells() if want_cells else None
+        check()
         cell_n = None
         pos_n, sig, thr_used, loc, maps_used = {}, {}, {}, {}, {}
         pos_chs = [c for c in opts.positive_channels if c != opts.cell_channel and c in slide.channels]
@@ -12422,6 +12593,7 @@ def measure_items(items: list, atlas: Atlas, opts: MeasureOptions,
             if pos_chs:                                         # each cell scored in each marker channel
                 local_on = local_applies(opts, slide.um_per_px)
                 for pc in pos_chs:
+                    check()
                     mp = sigmaps[pc] if pc in sigmaps else marker_map(full_res(pc)[0], opts, slide.um_per_px,
                                                                        full_res(opts.cell_channel)[0])
                     inside = mask_means(full_res(pc)[0], lab, len(rc))[0] if by_mask else None
@@ -12482,6 +12654,7 @@ def measure_items(items: list, atlas: Atlas, opts: MeasureOptions,
             # smaller hump, the cells' 0.46), so the cells' threshold first.
             ref_ch = opts.tissue_channel or opts.cell_channel or todo[0]
             for ch in todo:
+                check()
                 img, kf_ = full_res(ch)
                 mp = maps_used.get(ch) if getattr(opts, "positive_measure", "body") in ("body", "mask") else None
                 if mp is None:
@@ -12671,6 +12844,10 @@ def write_csv(rows: list, path) -> Path:
 
 # ------------------------------------------------------------------------------- saving the session
 
+WHOLE_ROWS_FRACTION = 6          # _FileRows reads whole rows where the run asked for is at least 1/this of a row,
+WHOLE_ROWS_BYTES = 64 << 20      # or the rows from the first to the last asked for are at most this many bytes
+
+
 class _FileRows:
     """A 2-D image file mapped into memory (np.memmap, C order), sliced as the map is - m[a:b:s, c:d:t], every
     slice with a step of 1 or more - but read with plain file reads, which let the other threads run while the
@@ -12706,15 +12883,26 @@ class _FileRows:
             return out
         isz = self.dtype.itemsize
         span = cols[-1] - c0 + 1                                # columns read a row (first to last asked for)
+        band = (rows[-1] - r0 + 1) * W * isz                    # the file's rows from the first to the last asked for
         with open(self.path, "rb", buffering=0) as f:
-            if rstep == 1 and span * 2 >= W:                    # whole rows, many at a time
-                per = max(1, self.CHUNK // (W * isz))
-                for i in range(0, len(rows), per):
-                    n = min(per, len(rows) - i)
-                    buf = np.empty((n, W), self.dtype)
-                    f.seek(self.offset + (rows[i] * W) * isz)
+            # whole rows, many at a time, where the run asked for is a sixth of a row or more, or the rows from the
+            # first to the last are WHOLE_ROWS_BYTES or less (every step-th of them kept): a hard disk reads whole
+            # rows - one long read - far faster than a read a row, above all with other threads reading too (12 Dec
+            # 2026, a USB disk: a section's box a quarter of the row wide 55-60 MB/s against 37; a bulb half's 651
+            # rows of 159 pixels 8-14 s a read a row, the 17 MB of its rows a tenth of a second), and the system
+            # keeps the rows read for the sections beside it
+            if (rstep == 1 and span * WHOLE_ROWS_FRACTION >= W) or band <= WHOLE_ROWS_BYTES:
+                per = max(rstep, (self.CHUNK // (W * isz)) // rstep * rstep)   # whole steps a read
+                last = rows[-1]
+                done = 0
+                for a in range(r0, last + 1, per):
+                    b = min(a + per, last + 1)
+                    buf = np.empty((b - a, W), self.dtype)
+                    f.seek(self.offset + (a * W) * isz)
                     _read_into(f, buf)
-                    out[i:i + n] = buf[:, c0:c0 + span:cstep]
+                    got = buf[::rstep, c0:c0 + span:cstep]          # a is r0 plus whole steps: rows r0, r0+step...
+                    out[done:done + len(got)] = got
+                    done += len(got)
             else:
                 buf = np.empty(span, self.dtype)
                 for i, r in enumerate(rows):

@@ -4341,7 +4341,7 @@ class AtlasWindow(QMainWindow):
                 masks = []                                      # Cellpose's cells: each section's masks, with the table
                 rows = A.measure_items(placed, atlas, opts, progress, cells_out=cells_out,
                                        on_masks=(lambda it, lab: masks.append(A.write_cell_masks(out, it, lab)))
-                                       if cells_out is not None else None)
+                                       if cells_out is not None else None, stop=stop.is_set)
                 self._measured = (measured_key, rows)           # the Plots tab takes them as they are
                 if want[0]:
                     files.append(A.write_csv(rows, out / "atlas_regions.csv"))
@@ -4366,19 +4366,45 @@ class AtlasWindow(QMainWindow):
                                            {**settings, "measure_options": asdict(opts)},
                                            A.series_items(entries)))
             return files
+        stop = threading.Event()
         if wait:
             return work(lambda a, b: None)
-        dlg = ProgressDialog("Measuring the sections...", "", 0, len(placed), self)
-        dlg.setWindowModality(Qt.WindowModal)
-        dlg.setMinimumDuration(0)
-        dlg.setCancelButton(None)
+        dlg = self._measuring_dialog(len(placed), stop)
 
         def done(files):
             dlg.close()
             self.status.showMessage(f"{len(files)} files written to {out}", 15000)
             QMessageBox.information(self, "Exported", f"{len(files)} files written to\n{out}")
-        self._run(work, done, dlg, lambda msg: (dlg.close(), QMessageBox.warning(self, "Export failed", msg)))
+
+        def failed(msg):
+            dlg.close()
+            if msg == "cancelled" or stop.is_set():
+                self.status.showMessage("Measuring canceled: nothing more was written", 10000)
+                return
+            QMessageBox.warning(self, "Export failed", msg)
+        self._run(work, done, dlg, failed)
         return None
+
+    def _measuring_dialog(self, n: int, stop: threading.Event) -> ProgressDialog:
+        """The progress window of a measuring, with Cancel: `stop` set, the measuring ends at its next step (the
+        sections under way finish the step they are in)."""
+        dlg = ProgressDialog("Measuring the sections...", "Cancel", 0, n, self)
+        dlg.setWindowModality(Qt.WindowModal)
+        dlg.setMinimumDuration(0)
+        dlg.setAutoClose(False)
+        dlg.setAutoReset(False)
+
+        def stopping():
+            stop.set()
+            dlg.setProperty("stopping", True)
+            dlg.setLabelText("Stopping: the sections under way finish the step they are in...")
+            dlg.setRange(0, 0)
+            btn = dlg.findChild(QPushButton)
+            if btn is not None:
+                btn.setEnabled(False)
+            dlg.show()                                          # (Qt hides it on Cancel)
+        dlg.canceled.connect(stopping)
+        return dlg
 
     # ---- the plots
     @staticmethod
@@ -4409,19 +4435,24 @@ class AtlasWindow(QMainWindow):
             then(self._measured[1], opts, spacing)
             return
         atlas = self.atlas
-        dlg = ProgressDialog("Measuring the sections...", "", 0, len(placed), self)
-        dlg.setWindowModality(Qt.WindowModal)
-        dlg.setMinimumDuration(0)
-        dlg.setCancelButton(None)
+        stop = threading.Event()
+        dlg = self._measuring_dialog(len(placed), stop)
 
         def work(progress):
-            return A.measure_items(placed, atlas, opts, progress)
+            return A.measure_items(placed, atlas, opts, progress, stop=stop.is_set)
 
         def done(rows):
             dlg.close()
             self._measured = (key, rows)
             then(rows, opts, spacing)
-        self._run(work, done, dlg, lambda msg: (dlg.close(), QMessageBox.warning(self, "Measuring failed", msg)))
+
+        def failed(msg):
+            dlg.close()
+            if msg == "cancelled" or stop.is_set():
+                self.status.showMessage("Measuring canceled", 10000)
+                return
+            QMessageBox.warning(self, "Measuring failed", msg)
+        self._run(work, done, dlg, failed)
 
     def _show_plots(self, rows: list, opts: A.MeasureOptions, spacing: float) -> None:
         from .results_window import ResultsPanel, stamp           # noqa: PLC0415 - matplotlib only when asked for
@@ -4470,7 +4501,7 @@ class AtlasWindow(QMainWindow):
                     return
                 if b <= 0 or a >= b or now - shown[0] >= 0.25:
                     shown[0] = now
-                    if dlg is not None:
+                    if dlg is not None and not dlg.property("stopping"):   # (stopping: kept busy)
                         if b > 0:
                             dlg.setMaximum(b)
                             dlg.setValue(min(a, b))

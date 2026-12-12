@@ -234,6 +234,19 @@ for trial in range(400):
     K.local_max3(x, r0, r1, pk)
     ok &= same(pk, (x == ndimage.maximum_filter(x, size=3))[r0:r1])
 check("the cell detector's opening and 3 x 3 peaks: scipy's, every small size, with ties", ok)
+ok = True
+for trial in range(120):                                       # nuclei: every size, flat fills, whole numbers
+    hh, ww = int(rng.integers(3, 260)), int(rng.integers(3, 260))
+    x = rng.gamma(2.0, 300.0, (hh, ww)).astype(np.float32)
+    if trial % 3 == 0:
+        x[: hh // 3] = 100.0
+    if trial % 4 == 0:
+        x = np.round(x)
+    um = float(rng.choice([0.3, 0.65, 1.67, 3.3]))
+    d, kk = float(rng.choice([6.0, 8.0, 12.0])), float(rng.choice([2.0, 4.0]))
+    fast, plain = both(lambda: A.detect_nuclei(x, um, d, kk))
+    ok &= same(fast, plain)
+check("nuclei by the compiled band-pass: ndimage's Gaussians, minimum and maximum, the same nuclei", ok)
 spots = np.zeros((900, 700), np.float32)
 spots[tuple(rng.integers(5, 695, (2, 400)))] = 1.0
 img = (ndimage.gaussian_filter(spots, 1.2) * 4000 + rng.normal(300, 25, spots.shape)).astype(np.float32)
