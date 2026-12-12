@@ -196,6 +196,16 @@ check("numbered by rows from the top, left to right in a row", order_ok and [s.n
       str([(s.number, tuple(int(v) for v in s.centre_px)) for s in found]))
 shuffled = [A.Section(0, b) for b in (BOXES[4], BOXES[0], BOXES[5], BOXES[2], BOXES[1], BOXES[3])]
 check("reading order restored from any order", [s.box for s in A.order_sections(shuffled)] == BOXES)
+grid = [A.Section(0, (r * 1000 + dr, c * 1200 + dc, r * 1000 + dr + 800, c * 1200 + dc + 900), 1.0)
+        for r, c, dr, dc in ((0, 0, 0, 0), (0, 1, 120, -50), (0, 2, -90, 30), (1, 0, 60, 80), (1, 1, -100, 0), (1, 2, 0, -70))]
+cols = A.order_sections(list(reversed(grid)), by="columns")
+check("by columns: columns from the left, top to bottom within a column, a little out of line",
+      [grid.index(s) for s in cols] == [0, 3, 1, 4, 2, 5] and [s.number for s in cols] == [1, 2, 3, 4, 5, 6])
+check("by rows on the same slide", [grid.index(s) for s in A.order_sections(list(reversed(grid)), by="rows")]
+      == [0, 1, 2, 3, 4, 5])
+A.ORDER_BY = "columns"
+check("the default follows ORDER_BY", [grid.index(s) for s in A.order_sections(list(grid))] == [0, 3, 1, 4, 2, 5])
+A.ORDER_BY = "rows"
 area_true = [np.sum(drawn > 0) * (UM_PX / 1000) ** 2 for _lab, drawn in TRUTH_LABELS]
 check("section areas measured", all(abs(s.area_mm2 - a) / a < 0.08 for s, a in zip(found, area_true)),
       str([(round(s.area_mm2, 1), round(a, 1)) for s, a in zip(found, area_true)]))
@@ -458,6 +468,15 @@ check("'Reading order' puts it back", w.sections[0] is first and first.number ==
 w._reverse_order()
 check("'Reverse' numbers the other way round", w.sections[-1] is first and first.number == 6)
 w._reading_order()
+by_rows = [s.box for s in w.sections]
+w.cmb_order.setCurrentIndex(w.cmb_order.findData("columns"))
+w.cmb_order.activated.emit(w.cmb_order.currentIndex())
+check("'by columns' numbers the slide by columns and is remembered",
+      [s.box for s in w.sections] == [s.box for s in A.order_sections(list(w.sections), by="columns")]
+      and [s.number for s in w.sections] == list(range(1, 7)) and AW.reading_order(w.settings) == "columns")
+w.cmb_order.setCurrentIndex(w.cmb_order.findData("rows"))
+w.cmb_order.activated.emit(w.cmb_order.currentIndex())
+check("'by rows' back", [s.box for s in w.sections] == by_rows and AW.reading_order(w.settings) == "rows")
 w.chk_cells.setChecked(True)
 w.chk_out_labels.setChecked(True)
 w.chk_pos["473"].setChecked(True)                            # 473 is 385 at half the brightness: every cell positive

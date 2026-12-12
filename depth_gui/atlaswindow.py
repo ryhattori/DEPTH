@@ -2,7 +2,7 @@
 measuring by region.
 
 Left, the slides of the series in the order they were cut, and the chosen slide: its sections found and
-numbered in reading order (rows from the top, left to right in a row), numbers running on from slide to
+numbered in reading order (rows from the top, left to right in a row; or by columns), numbers running on from slide to
 slide, listed so that any can be left out, dragged into another order, or drawn by hand. Middle, the
 chosen section with the atlas's regions over it: hovering names the region under the pointer, a click
 picks one out, and the regions' names can be written over them; with Landmarks on, dragging moves the
@@ -110,6 +110,15 @@ def _settings() -> QSettings:
     """The app's settings store (or the scratch one tests set), so the window remembers its choices."""
     path = os.environ.get("DEPTH_SETTINGS_FILE") or os.environ.get("FATHOMSCAN_SETTINGS_FILE")
     return QSettings(path, QSettings.IniFormat) if path else QSettings(*SETTINGS_APP)
+
+
+ORDERS = ("rows", "columns")
+
+
+def reading_order(settings=None) -> str:
+    """How sections on a slide are numbered, as last chosen: "rows" (the default) or "columns"."""
+    v = str((settings or _settings()).value("atlas/reading_order", "rows"))
+    return v if v in ORDERS else "rows"
 
 
 def stitched_folder(folder) -> Optional[Path]:
@@ -753,6 +762,7 @@ class AtlasWindow(QMainWindow):
 
     def _make(self, folder) -> None:
         self.settings = _settings()
+        A.ORDER_BY = reading_order(self.settings)
         # the fit's processes (if it runs in processes) started while the window is set up and looked at
         threading.Thread(target=A.warm_fit_pool, name="atlas-fit-warm-up", daemon=True).start()
         self.resize(1560, 960)
@@ -974,6 +984,7 @@ class AtlasWindow(QMainWindow):
         """Add slides to the series: the picker (several at once; scans' folders or image files), at the end."""
         start = str(self.settings.value("atlas/slide_dir", str(self.entries[-1].folder.parent)))
         chosen = pick_slides(self, "Add slides to the series", start, [e.folder for e in self.entries], paths)
+        self.cmb_order.setCurrentIndex(max(0, self.cmb_order.findData(A.ORDER_BY)))   # as chosen there
         for folder in chosen:
             self.add_slide(Path(folder))
 
@@ -1129,7 +1140,17 @@ class AtlasWindow(QMainWindow):
         self.list.model().rowsMoved.connect(self._rows_moved)
         ll.addWidget(self.list, 2)
         b_order, b_rev = QPushButton("Reading order"), QPushButton("Reverse")
-        b_order.setToolTip("Number this slide's sections by rows from the top, left to right within a row.")
+        b_order.setToolTip("Number this slide's sections in reading order: by rows from the top, left to right\n"
+                           "within a row, or by columns from the left, top to bottom within a column (as chosen\n"
+                           "beside it).")
+        self.cmb_order = QComboBox()
+        self.cmb_order.addItem("by rows", "rows")
+        self.cmb_order.addItem("by columns", "columns")
+        self.cmb_order.setCurrentIndex(max(0, self.cmb_order.findData(A.ORDER_BY)))
+        self.cmb_order.setToolTip("How sections on a slide are numbered when found: rows from the top (left to\n"
+                                  "right within a row), or columns from the left (top to bottom within a column).\n"
+                                  "Changing it numbers this slide's sections again.")
+        self.cmb_order.activated.connect(lambda _i: self._order_by(self.cmb_order.currentData()))
         b_rev.setToolTip("Number this slide's sections the other way round (last first).")
         b_order.clicked.connect(self._reading_order)
         b_rev.clicked.connect(self._reverse_order)
@@ -1140,7 +1161,8 @@ class AtlasWindow(QMainWindow):
         b_split.setToolTip("Take the selected section apart into the pieces it was made of.")
         b_join.clicked.connect(self._join_selected)
         b_split.clicked.connect(self._split_selected)
-        ll.addWidget(row(b_order, b_rev, b_join, b_split, stretch_last=False))
+        ll.addWidget(row(b_order, self.cmb_order, b_rev, stretch_last=False))
+        ll.addWidget(row(b_join, b_split, stretch_last=False))
         split.addWidget(left)
 
         # ---- middle: the section with the atlas over it
@@ -2200,6 +2222,14 @@ class AtlasWindow(QMainWindow):
         self._refresh_list()
         self._draw_overview()
         self._save()
+
+    def _order_by(self, by: str) -> None:
+        """Number sections found from now on by rows or by columns, and this slide's sections so too."""
+        A.ORDER_BY = by if by in ORDERS else "rows"
+        self.settings.setValue("atlas/reading_order", A.ORDER_BY)
+        self._reading_order()
+        self.status.showMessage(f"Sections numbered by {A.ORDER_BY}: this slide now, other slides when found or "
+                                "with Reading order", 8000)
 
     def _reverse_order(self) -> None:
         self.sections = self.sections[::-1]

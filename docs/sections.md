@@ -9,10 +9,14 @@ they were cut, lets DEPTH take the cutting order straight from the slides. Start
 the first slide, fill each row from left to right before starting the next, and fill the slides one
 after another. Keep each row level, because a section whose center lies more than half a section's
 height above or below the rest of its row is read as the start of a new row. The pieces of a torn
-section stay together in that section's place. Sections mounted in another pattern (in columns, or
-back and forth along the rows) can be put in order in the list before they are placed.
-The list is described under
-[Changing what was found](#changing-what-was-found).
+section stay together in that section's place.
+
+Sections mounted in columns (top to bottom, then the next column to the right) are numbered that way
+when *by columns* is chosen, either when the slides are opened (*Each image is a slide with several
+sections, numbered by columns*) or beside *Reading order* in the window. Each column is then kept
+straight in the same way, within half a section's width. Sections mounted in any other pattern (back
+and forth along the rows, for example) can be put in order in the list before they are placed. The
+list is described under [Changing what was found](#changing-what-was-found).
 
 ## Slides with several sections
 
@@ -21,7 +25,7 @@ of one section are joined: halves side by side, bulbs under their hemispheres, a
 cortex or cerebellum lying beside the section it came off. Strips along an edge are ignored. Two
 pieces matched as halves that DEPTH reads as each crossing the midline are two whole sections side by
 side, and are kept apart. The sections are numbered in reading order: rows from the top, left to
-right within a row.
+right within a row, or, with *by columns*, columns from the left, top to bottom within a column.
 
 ## Images of one section
 
@@ -35,7 +39,9 @@ the whole image is taken.
 In the list of sections:
 
 - Untick a section to leave it out. It keeps its number, so the spacing of the others stays right.
-- Drag a section to another place, or use *Reading order* and *Reverse*.
+- Drag a section to another place, or use *Reading order* and *Reverse*. The choice beside *Reading
+  order* (*by rows* or *by columns*) numbers this slide's sections that way, and the slides found after
+  it too.
 - *Draw one…* adds a section that was missed, or one that was joined to a neighbor (untick the
   joined one).
 - Select sections (Ctrl- or Shift-click) and *Join* makes them one section; *Split* takes a section

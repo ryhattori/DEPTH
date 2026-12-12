@@ -2,8 +2,9 @@
 
 Every scanned area found under the folders added (a whole scan's areas, in the order they were scanned), and image
 files - slides scanned elsewhere, sections photographed - each made a slide of its own (importing.import_image); a
-file holding several images (a slide scanner's scenes, an acquisition's positions) is listed image by image. For
-the images it asks what the file cannot say:
+file holding several images (a slide scanner's scenes, an acquisition's positions) is listed image by image, and files of one image saved one channel
+each (slide1_DAPI.tif, slide1_GFP.tif) are listed as that one image (importing.channel_groups; can be turned off).
+For the images it asks what the file cannot say:
 
   what each image is   a slide with several sections on it, or a single section
   the channels         which to keep and what to call them (the first ticked image's; applied to every image
@@ -20,7 +21,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QGroupBox, QHeaderView,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QGroupBox, QHeaderView,
     QLabel, QListWidget, QListWidgetItem, QMessageBox, QProgressDialog, QPushButton, QTableWidget, QTableWidgetItem,
     QVBoxLayout,
 )
@@ -30,7 +31,8 @@ from . import atlaswindow as AW
 from . import importing, readers
 from .widgets import ProgressDialog, row
 
-KEY, KIND, PX, SCENE, INFO = (Qt.UserRole + i for i in range(5))
+KEY, KIND, PX, SCENE, INFO, FILES = (Qt.UserRole + i for i in range(6))
+IMAGES = ("image", "channels")      # the kinds of line made a slide here (a scan's area is one already)
 
 
 def natural_key(path) -> list:
@@ -50,6 +52,8 @@ class SlidePicker(QDialog):
         self._start = str(start_dir or "")
         self._existing = {Path(e).resolve() for e in existing}
         self._unread: list = []
+        self._apart: list = []                                  # files named as one image's channels, but not one
+        self._added: list = []                                  # every path added, to list again
         s = AW._settings()
         lay = QVBoxLayout(self)
         hint = QLabel("Add image files from your microscope or slide scanner, or folders of them (the folders of "
@@ -73,6 +77,15 @@ class SlidePicker(QDialog):
         b_all.clicked.connect(lambda: self._tick_all(True))
         b_none.clicked.connect(lambda: self._tick_all(False))
         lay.addWidget(row(b_up, b_down, b_all, b_none, stretch_last=False))
+        self.chk_groups = QCheckBox("Files named alike apart from a channel (slide1_DAPI.tif, slide1_GFP.tif, ...) "
+                                    "are the channels of one image")
+        self.chk_groups.setToolTip("A slide saved as one file per channel. The part of the name that differs must "
+                                   "name a channel:\na stain or fluorescent protein (DAPI, GFP, tdTom, mCherry), a dye "
+                                   "(Cy3, AF647), a wavelength (488, 561nm)\nor a channel number (ch1, c2). The "
+                                   "files must be images of one size and pixel size.")
+        self.chk_groups.setChecked(s.value("atlas/import_channel_files", True, type=bool))
+        self.chk_groups.toggled.connect(self._regroup)
+        lay.addWidget(self.chk_groups)
 
         # ---- what the images are (shown once an image is ticked)
         self.box = QGroupBox("The images")
@@ -84,7 +97,16 @@ class SlidePicker(QDialog):
         self.cmb_kind.setToolTip("A slide: the sections on it are found, numbered in reading order, and their pieces\n"
                                  "put together. One section: all the tissue in the image is one section, and the\n"
                                  "images' order in this list is the order of the sections.")
-        bl.addWidget(row(QLabel("Each image is"), self.cmb_kind, stretch_last=False))
+        self.cmb_order = QComboBox()
+        self.cmb_order.addItem("by rows (left to right, then the next row)", "rows")
+        self.cmb_order.addItem("by columns (top to bottom, then the next column)", "columns")
+        self.cmb_order.setCurrentIndex(max(0, self.cmb_order.findData(AW.reading_order(s))))
+        self.cmb_order.setToolTip("The order the sections were mounted on a slide, which is the order they are\n"
+                                  "numbered in: rows from the top, or columns from the left.")
+        self.lbl_order = QLabel("numbered")
+        bl.addWidget(row(QLabel("Each image is"), self.cmb_kind, self.lbl_order, self.cmb_order, stretch_last=False))
+        for w in (self.lbl_order, self.cmb_order):
+            w.setVisible(not self.cmb_kind.currentData())
         self.tbl = QTableWidget(0, 2)
         self.tbl.setHorizontalHeaderLabels(["Channel in the file", "Name to give it"])
         self.tbl.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
@@ -141,6 +163,8 @@ class SlidePicker(QDialog):
         lay.addWidget(self.buttons)
         self.list.itemChanged.connect(lambda _it: self._update())
         self.cmb_kind.currentIndexChanged.connect(lambda _i: self._update())
+        self.cmb_kind.currentIndexChanged.connect(
+            lambda _i: [w.setVisible(not self.cmb_kind.currentData()) for w in (self.lbl_order, self.cmb_order)])
         self.cmb_shrink.currentIndexChanged.connect(lambda _i: self._update())
         self._table_for: tuple = ()
         self.add_paths(paths)
@@ -151,26 +175,78 @@ class SlidePicker(QDialog):
         from .manual import show_manual                          # noqa: PLC0415
         show_manual(self, "opening_images")
 
-    def add_paths(self, paths) -> None:
+    def add_paths(self, paths, remember: bool = True) -> None:
+        paths = [Path(p) for p in paths]
+        if remember:
+            self._added += paths
         for p in paths:
-            p = Path(p)
             if p.is_dir():
                 # scans under it (not the slide folders made of images before: their images are listed instead)
                 for f in A.find_slide_folders(p):
                     if not (f / importing.MARK).exists():
                         self._add(f, "scan")
                 if not any(p.glob("stitched_ch*.tif")):         # and the images in it
-                    for f in sorted((x for x in p.iterdir() if x.is_file() and readers.supported(x)),
-                                    key=natural_key):
-                        self._add(f, "image")
+                    self._add_images(sorted((x for x in p.iterdir() if x.is_file() and readers.supported(x)),
+                                            key=natural_key))
             elif p.is_file() and A.is_stitched_file(p):
                 self._add(p.parent, "scan")
             elif p.is_file() and readers.supported(p):
-                self._add(p, "image")
+                self._add_images([p])
         if self._unread:
             QMessageBox.warning(self, "Images", "Could not read:\n\n" + "\n\n".join(self._unread))
             self._unread = []
+        if self._apart:
+            QMessageBox.information(self, "Images", "These files are named as the channels of one image, but are "
+                                    "listed apart:\n\n" + "\n\n".join(self._apart))
+            self._apart = []
         self._update()
+
+    def _add_images(self, files: list) -> None:
+        """Image files, in order: those of one image saved a channel each as that image (when so chosen)."""
+        if not self.chk_groups.isChecked():
+            for f in files:
+                self._add(f, "image")
+            return
+        groups, _rest = importing.channel_groups(files)
+        where = {Path(next(iter(g.files.values()))): g for g in groups}
+        inside = {Path(f) for g in groups for f in g.files.values()}
+        for f in files:
+            f = Path(f)
+            if f in where:
+                g = where[f]
+                sc, why = importing.check_channel_group(g)
+                if sc is not None:
+                    self._add_group(g, sc)
+                    continue
+                self._apart.append(f"{g.name} ({', '.join(g.files)}): {why}")
+                for x in g.files.values():
+                    self._add(Path(x), "image")
+            elif f not in inside:
+                self._add(f, "image")
+
+    def _add_group(self, g, sc) -> None:
+        folder = importing.channel_group_folder(g)
+        key = f"{folder.resolve()}|channels"
+        if self._has(key):
+            return
+        size = f"{sc.shape[1]} x {sc.shape[0]}"
+        px = f"{sc.um_per_px:.3g} µm/pixel" if sc.um_per_px else "pixel size not in the files"
+        self._item(f"{g.name}    {size}, {px}, channels {', '.join(sc.channels)}, one file each", key, "channels",
+                   sc.um_per_px, 0, sc, folder.resolve() in self._existing,
+                   "\n".join(f"{n}: {f}" for n, f in g.files.items()))
+        it = self.list.item(self.list.count() - 1)
+        it.setData(FILES, {n: str(f) for n, f in g.files.items()})
+
+    def _regroup(self, on: bool) -> None:
+        """List everything again, with files of one image's channels together or apart."""
+        AW._settings().setValue("atlas/import_channel_files", bool(on))
+        unticked = {self.list.item(i).data(KEY) for i in range(self.list.count())
+                    if self.list.item(i).checkState() != Qt.Checked}
+        self.list.clear()
+        self.add_paths(list(self._added), remember=False)
+        for i in range(self.list.count()):
+            if self.list.item(i).data(KEY) in unticked:
+                self.list.item(i).setCheckState(Qt.Unchecked)
 
     def _has(self, key: str) -> bool:
         return any(self.list.item(i).data(KEY) == key for i in range(self.list.count()))
@@ -222,7 +298,7 @@ class SlidePicker(QDialog):
 
     def _update(self) -> None:
         ticked = self._ticked()
-        images = [it for it in ticked if it.data(KIND) == "image"]
+        images = [it for it in ticked if it.data(KIND) in IMAGES]
         self.box.setVisible(bool(images))
         self.row_px.setVisible(any(not it.data(PX) for it in images))
         if images:
@@ -331,8 +407,11 @@ class SlidePicker(QDialog):
         one = bool(self.cmb_kind.currentData())
         s.setValue("atlas/import_um_per_px", float(self.sp_px.value()))
         s.setValue("atlas/import_one_section", one)
+        if not one:
+            s.setValue("atlas/reading_order", self.cmb_order.currentData())
+            A.ORDER_BY = self.cmb_order.currentData()
         ticked = self._ticked()
-        images = [it for it in ticked if it.data(KIND) == "image"]
+        images = [it for it in ticked if it.data(KIND) in IMAGES]
         choice = self.channel_choice()
         dlg = None
         if images:
@@ -346,12 +425,20 @@ class SlidePicker(QDialog):
                 continue
             path = Path(it.data(KEY).rsplit("|", 1)[0])
             sc = it.data(INFO)
-            dlg.setLabelText(f"Reading {path.name} ({n + 1} of {len(images)})...")
+            shown = sc.name if it.data(KIND) == "channels" else path.name
+            dlg.setLabelText(f"Reading {shown} ({n + 1} of {len(images)})...")
             dlg.setValue(n)
             QApplication.processEvents()
             if dlg.wasCanceled():
                 break
             try:
+                if it.data(KIND) == "channels":
+                    out.append(importing.import_channel_files(
+                        it.data(FILES), path, it.data(PX) or float(self.sp_px.value()),
+                        shrink=int(self.cmb_shrink.currentData()),
+                        channels=choice if tuple(sc.channels) == self._table_for else None, one_section=one))
+                    n += 1
+                    continue
                 out.append(A.slide_from_image(
                     path, it.data(PX) or float(self.sp_px.value()), scene=int(it.data(SCENE)),
                     shrink=int(self.cmb_shrink.currentData()),
@@ -363,7 +450,7 @@ class SlidePicker(QDialog):
             n += 1
         if dlg is not None:
             dlg.setValue(len(images))
-        made = [f for f, it in zip(out, [t for t in ticked][:len(out)]) if it.data(KIND) == "image"]
+        made = [f for f, it in zip(out, [t for t in ticked][:len(out)]) if it.data(KIND) in IMAGES]
         if made:                                                # the channel the window finds and places by
             written = importing.read_mark(made[0]).get("written") or []
             reg = importing.TISSUE if importing.TISSUE in written else self.cmb_reg.currentText()

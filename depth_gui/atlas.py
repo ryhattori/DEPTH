@@ -1710,21 +1710,26 @@ def otsu(values: np.ndarray, bins: int = 256) -> float:
     return float(centres[int(np.argmax(between))])
 
 
-def order_sections(sections: list) -> list:
+ORDER_BY = "rows"                 # how sections on a slide are numbered: "rows" or "columns" (the window sets it)
+
+
+def order_sections(sections: list, by: Optional[str] = None) -> list:
     """Number sections in reading order: rows from the top, left to right within a row - the default
-    order of a series laid out on a slide. A section belongs to the current row while its center lies
-    within half the median section height of the row's center."""
+    order of a series laid out on a slide - or, by columns, columns from the left, top to bottom within a
+    column (`by`; ORDER_BY when not given). A section belongs to the current row while its center lies
+    within half the median section height of the row's center (to a column: width, and the column's)."""
     if not sections:
         return sections
-    heights = [s.box[2] - s.box[0] for s in sections]
-    tol = 0.5 * float(np.median(heights))
+    across = 1 if (by or ORDER_BY) == "columns" else 0          # the axis the lines are stacked along
+    sizes = [s.box[2 + across] - s.box[across] for s in sections]
+    tol = 0.5 * float(np.median(sizes))
     rows: list = []
-    for s in sorted(sections, key=lambda s: s.centre_px[0]):
-        if rows and abs(s.centre_px[0] - np.mean([t.centre_px[0] for t in rows[-1]])) <= tol:
+    for s in sorted(sections, key=lambda s: s.centre_px[across]):
+        if rows and abs(s.centre_px[across] - np.mean([t.centre_px[across] for t in rows[-1]])) <= tol:
             rows[-1].append(s)
         else:
             rows.append([s])
-    ordered = [s for row in rows for s in sorted(row, key=lambda s: s.centre_px[1])]
+    ordered = [s for row in rows for s in sorted(row, key=lambda s: s.centre_px[1 - across])]
     for i, s in enumerate(ordered, 1):
         s.number = i
     return ordered

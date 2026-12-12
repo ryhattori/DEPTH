@@ -11,11 +11,18 @@ import was told is kept in the folder's imported.json:
                 since the sections are found, and placed, by what is bright.
   channels      which of the file's channels were kept, and what each is called.
   shrink        each side 1/shrink of the file's (a 40x whole-slide file is far finer than the atlas needs).
+
+A slide saved as one file per channel (slide1_DAPI.tif, slide1_GFP.tif, slide1_tdTom.tif) is made one slide too:
+channel_groups() finds the files named alike apart from a part that names a channel, check_channel_group() that
+they are images of one size and pixel size, and import_channel_files() writes them as the channels of one slide
+(<name>_channels_atlas beside them).
 """
 from __future__ import annotations
 
 import json
 import logging
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -128,7 +135,6 @@ def import_image(path, um_per_px: Optional[float] = None, scene: int = 0, shrink
     brightfield  dark tissue on a bright ground (None: judged from the image).
 
     Kept: made again only when the image or any of these changes."""
-    import tifffile                                            # noqa: PLC0415
     path = Path(path)
     out = slide_folder(path, scene)
     st = path.stat()
@@ -156,20 +162,193 @@ def import_image(path, um_per_px: Optional[float] = None, scene: int = 0, shrink
     shapes = {a.shape for a in chans.values()}
     if len(shapes) != 1 or len(next(iter(shapes))) != 2:
         raise ValueError(f"{path.name}: its channels are not images of one size ({sorted(shapes)})")
+    _write_channels(out, chans, um, path.name, progress)
+    stamp.update(um_per_px=round(float(um), 6), written=list(chans), made_brightfield=bool(bright))
+    (out / MARK).write_text(json.dumps(stamp))
+    return out
+
+
+def _write_channels(out: Path, chans: dict, um: float, source: str, progress=None) -> None:
+    """A slide's channels written into its folder as stitched_ch<name>.tif (uint16), replacing what was there."""
+    import tifffile                                            # noqa: PLC0415
     out.mkdir(exist_ok=True)
     for old in out.glob("stitched_ch*.tif"):
         old.unlink()
     px_per_cm = 1e4 / float(um)
     for name, a in chans.items():
         if progress:
-            progress(f"writing {path.name}, channel {name}")
+            progress(f"writing {source}, channel {name}")
         # the pixel size twice, as in a scan's files: exact in the description (the resolution tags are rationals,
         # good to 7 figures - enough to tip a fit between two near-equal answers), and in the tags for other programs
         tifffile.imwrite(str(out / f"stitched_ch{name}.tif"), _uint16(a), resolution=(px_per_cm, px_per_cm),
                          resolutionunit="CENTIMETER", metadata=None,
                          description=json.dumps({"fathomscan": {"um_per_px": float(um), "channel": str(name),
-                                                                "imported_by": "DEPTH", "source": path.name}}))
-    stamp.update(um_per_px=round(float(um), 6), written=list(chans), made_brightfield=bool(bright))
+                                                                "imported_by": "DEPTH", "source": source}}))
+
+
+# ---------------------------------------------------------------------------------------- one file per channel
+
+# A part of a file name that names a channel: a stain or fluorescent protein, a dye (with its wavelength or not), a
+# wavelength, or a channel number. Matched against the whole part, case aside.
+_CHANNEL_PART = re.compile(
+    r"(?:dapi|hoechst|nissl|neurotrace|draq\d*|topro\d*|"
+    r"e?[gyc]fp|[bt]?rfp|tdtom(?:ato)?|tomato|m(?:cherry|scarlet|kate\d*|ruby\d*|neongreen|clover\d*|orange\d*)|dsred|"
+    r"venus|citrine|j?gcamp\w*|j?r(?:camp|geco)\w*|fitc|tritc|txred|texasred|"
+    r"cy[2357](?:\.5)?|(?:alexa|af|dylight|atto|ex|em)?\d{3}(?:nm)?|"
+    r"red|green|blue|farred|nir|uv|ch\d{1,2}|c\d{1,2}|channel\d{1,2}|w\d)",
+    re.IGNORECASE)
+_WAVELENGTH = re.compile(r"(?:alexa|af|dylight|atto|ex|em)?(\d{3})(?:nm)?", re.IGNORECASE)
+_SEPARATORS = r"((?:[_\s\-]|\.(?!\d)|(?<!\d)\.)+)"     # a dot between digits (Cy5.5) is not one
+
+
+def channel_part(path) -> Optional[tuple]:
+    """(the file's name with its channel part replaced by '*', the channel part) when a part of its name, between
+    _ - . or spaces, names a channel (the last such part); None when none does. A bare number names a channel only
+    as a wavelength (350-799), so slide_s01 and slide_s02 are not taken for two channels."""
+    stem = Path(path).name
+    for suffix in sorted(readers.SUFFIXES, key=len, reverse=True):
+        if stem.lower().endswith(suffix):
+            stem = stem[: -len(suffix)]
+            break
+    if stem.lower().endswith(".ome"):
+        stem = stem[:-4]
+    stem = re.sub(r"(?i)far[-_ ]red", lambda m: m.group(0).replace(m.group(0)[3], ""), stem)   # far-red: one part
+    parts = re.split(_SEPARATORS, stem)
+    for i in range(len(parts) - 1, -1, -2):                     # the name's parts sit at the even places
+        tok = parts[i]
+        if not tok or not _CHANNEL_PART.fullmatch(tok):
+            continue
+        w = _WAVELENGTH.fullmatch(tok)
+        if w and not 350 <= int(w.group(1)) <= 799:
+            continue
+        return "".join(parts[:i]) + "*" + "".join(parts[i + 1:]), tok
+    return None
+
+
+@dataclass
+class ChannelGroup:
+    """Files of one image, one channel each: {the channel's name: file}, in the order the files were given."""
+    name: str                                                   # the image's name: the files' without the channel
+    files: dict = field(default_factory=dict)
+
+    @property
+    def folder(self) -> Path:
+        return channel_group_folder(self)
+
+
+def _group_name(key: str, parent: Path) -> str:
+    name = re.sub(r"^\*[_\s.\-]*|[_\s.\-]*\*", "", key, count=1).strip("_ .-")
+    return name or parent.name or "channels"
+
+
+def channel_groups(paths) -> tuple:
+    """Image files named alike apart from a part naming a channel, in the same folder, as ChannelGroups (two files
+    or more, each naming a different channel); and the files that are not in any group, in the order given.
+    Returns (groups, the rest); a group sits where its first file was."""
+    paths = [Path(p) for p in paths]
+    by_key: dict = {}
+    for p in paths:
+        cp = channel_part(p)
+        if cp:
+            by_key.setdefault((str(p.parent.resolve()).lower(), cp[0].lower()), []).append((p, cp))
+    grouped: dict = {}
+    for (_parent, _key), members in by_key.items():
+        names = [readers.clean_names([cp[1]], 1)[0] for _p, cp in members]
+        if len(members) < 2 or len({n.lower() for n in names}) != len(names):
+            continue
+        g = ChannelGroup(_group_name(members[0][1][0], members[0][0].parent),
+                         {n: p for n, (p, _cp) in zip(names, members)})
+        for p, _cp in members:
+            grouped[p] = g
+    groups, rest, seen = [], [], set()
+    for p in paths:
+        g = grouped.get(p)
+        if g is None:
+            rest.append(p)
+        elif id(g) not in seen:
+            seen.add(id(g))
+            groups.append(g)
+    return groups, rest
+
+
+def channel_group_folder(group: ChannelGroup) -> Path:
+    """Where a slide made of one file per channel is made: a folder beside the files."""
+    first = Path(next(iter(group.files.values())))
+    return first.parent / f"{group.name}_channels{IMPORTED_SUFFIX}"
+
+
+def check_channel_group(group: ChannelGroup) -> tuple:
+    """(a readers.Scene for the group as one image, None) when its files are images of one size and pixel size with
+    one channel each (a color file counts as one channel: a channel saved in color); else (None, why not)."""
+    first = None
+    for name, path in group.files.items():
+        try:
+            found = readers.scenes(path)
+        except Exception as exc:                                # noqa: BLE001
+            return None, f"{Path(path).name} could not be read ({exc})"
+        if len(found) != 1:
+            return None, f"{Path(path).name} holds {len(found)} images"
+        sc = found[0]
+        if len(sc.channels) != 1 and not sc.rgb:
+            return None, f"{Path(path).name} has {len(sc.channels)} channels"
+        if first is None:
+            first = sc
+            continue
+        if tuple(sc.shape) != tuple(first.shape):
+            return None, (f"{Path(path).name} is {sc.shape[1]} x {sc.shape[0]} pixels, "
+                          f"{Path(next(iter(group.files.values()))).name} {first.shape[1]} x {first.shape[0]}")
+        a, b = sc.um_per_px, first.um_per_px
+        if (a is None) != (b is None) or (a and b and abs(a - b) > 1e-3 * max(a, b)):
+            return None, f"{Path(path).name} has another pixel size"
+    return readers.Scene(0, group.name, tuple(first.shape), list(group.files), first.um_per_px, False,
+                         max(1, first.planes), first.reader), None
+
+
+def import_channel_files(files: dict, folder, um_per_px: Optional[float] = None, shrink: int = 1,
+                         channels: Optional[dict] = None, one_section: bool = False,
+                         progress: Optional[Callable[[str], None]] = None) -> Path:
+    """Make one slide of files holding one channel each ({the channel's name: file}); returns its folder.
+    A color file is taken as one channel saved in color: its brightest color at each pixel. The other arguments
+    are import_image's. Kept: made again only when a file or any of these changes."""
+    out = Path(folder)
+    files = {str(n): Path(p) for n, p in files.items()}
+    sources = []
+    for n, p in files.items():
+        st = p.stat()
+        sources.append([n, str(p), st.st_size, st.st_mtime_ns])
+    stamp = {"version": VERSION, "source": [s[1] for s in sources], "files": sources, "shrink": int(shrink),
+             "channels": channels, "one_section": bool(one_section), "brightfield": False,
+             "um_per_px_given": round(float(um_per_px), 6) if um_per_px else None}
+    was = read_mark(out)
+    same = ("version", "files", "shrink", "channels", "um_per_px_given")
+    if was and all(was.get(k) == stamp[k] for k in same) and any(out.glob("stitched_ch*.tif")):
+        if bool(was.get("one_section")) != bool(one_section):
+            was["one_section"] = bool(one_section)
+            (out / MARK).write_text(json.dumps(was))
+        return out
+    chans, um_file = {}, None
+    for n, p in files.items():
+        if channels is not None and n not in channels:
+            continue
+        if progress:
+            progress(f"reading {p.name}")
+        got, um, rgb = readers.read(p, 0, shrink)
+        if len(got) == 1:
+            a = next(iter(got.values()))
+        elif rgb:
+            a = np.maximum.reduce([np.asarray(got[c]) for c in readers.RGB_NAMES if c in got])
+        else:
+            raise ValueError(f"{p.name}: {len(got)} channels in a file of one channel")
+        chans[str(channels[n]) if channels is not None else n] = a
+        um_file = um_file or um
+    if not chans:
+        raise ValueError("none of the chosen channels is in the files")
+    shapes = {a.shape for a in chans.values()}
+    if len(shapes) != 1 or len(next(iter(shapes))) != 2:
+        raise ValueError(f"the files are not images of one size ({sorted(shapes)})")
+    um = (um_file or um_per_px or 1.0) * max(1, int(shrink))
+    _write_channels(out, chans, um, ", ".join(p.name for p in files.values()), progress)
+    stamp.update(um_per_px=round(float(um), 6), written=list(chans), made_brightfield=False, channel_files=True)
     (out / MARK).write_text(json.dumps(stamp))
     return out
 

@@ -32,8 +32,27 @@ Choose what one image holds. This applies to every image in the dialog.
 
 | choice | what DEPTH does |
 |---|---|
-| *a slide with several sections* | finds the sections on the slide, numbers them in reading order (rows from the top, left to right), and puts together the pieces of sections that came apart on the glass, using the slide network |
+| *a slide with several sections* | finds the sections on the slide, numbers them in reading order (*by rows*: rows from the top, left to right; or *by columns*: columns from the left, top to bottom), and puts together the pieces of sections that came apart on the glass, using the slide network |
 | *one section* | takes all the tissue in the image as one section; the images' order is the sections' order. The slide network is not used |
+
+## One file per channel
+
+Some microscopes save each channel of an image as a file of its own, for example `slide1_DAPI.tif`,
+`slide1_GFP.tif` and `slide1_tdTom.tif`. DEPTH lists files like these as one image, `slide1`, with
+the channels DAPI, GFP and tdTom, when *Files named alike apart from a channel are the channels of one
+image* is ticked (the default). The files must be in the same folder, and their names must be the same
+apart from one part, set off by `_`, `-`, `.` or a space, that names a channel. These name a channel:
+
+- a stain, fluorescent protein or dye: DAPI, Hoechst, Nissl, GFP, YFP, tdTom, mCherry, Cy3, AF647, and
+  others like them;
+- a wavelength from 350 to 799, with or without `nm`: `488`, `561nm`;
+- a channel number: `ch1`, `c2`, `w1`.
+
+Other numbers do not name a channel, so `slide_s01.tif` and `slide_s02.tif` stay two slides. The files
+of one image must have the same size and pixel size and hold one channel each; a channel saved as a
+color picture counts as one channel. Files named as one image that do not meet this are listed one by
+one, and DEPTH says why. The slide is made in a folder `<name>_channels_atlas` beside the files.
+Untick the box to list every file on its own.
 
 ## Channels
 

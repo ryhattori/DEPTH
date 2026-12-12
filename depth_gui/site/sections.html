@@ -1365,17 +1365,20 @@ they were cut, lets DEPTH take the cutting order straight from the slides. Start
 the first slide, fill each row from left to right before starting the next, and fill the slides one
 after another. Keep each row level, because a section whose center lies more than half a section's
 height above or below the rest of its row is read as the start of a new row. The pieces of a torn
-section stay together in that section's place. Sections mounted in another pattern (in columns, or
-back and forth along the rows) can be put in order in the list before they are placed.
-The list is described under
-<a href="#changing-what-was-found">Changing what was found</a>.</p>
+section stay together in that section's place.</p>
+<p>Sections mounted in columns (top to bottom, then the next column to the right) are numbered that way
+when <em>by columns</em> is chosen, either when the slides are opened (<em>Each image is a slide with several
+sections, numbered by columns</em>) or beside <em>Reading order</em> in the window. Each column is then kept
+straight in the same way, within half a section's width. Sections mounted in any other pattern (back
+and forth along the rows, for example) can be put in order in the list before they are placed. The
+list is described under <a href="#changing-what-was-found">Changing what was found</a>.</p>
 <h2 id="slides-with-several-sections">Slides with several sections<a class="headerlink" href="#slides-with-several-sections" title="Permanent link">&para;</a></h2>
 <p>Tissue brighter than the glass is found on the slide. Torn pieces
 of one section are joined: halves side by side, bulbs under their hemispheres, and a curved flap of
 cortex or cerebellum lying beside the section it came off. Strips along an edge are ignored. Two
 pieces matched as halves that DEPTH reads as each crossing the midline are two whole sections side by
 side, and are kept apart. The sections are numbered in reading order: rows from the top, left to
-right within a row.</p>
+right within a row, or, with <em>by columns</em>, columns from the left, top to bottom within a column.</p>
 <h2 id="images-of-one-section">Images of one section<a class="headerlink" href="#images-of-one-section" title="Permanent link">&para;</a></h2>
 <p>All the tissue found in the image is the one section. If nothing is found,
 the whole image is taken.</p>
@@ -1384,7 +1387,9 @@ the whole image is taken.</p>
 <p>In the list of sections:</p>
 <ul>
 <li>Untick a section to leave it out. It keeps its number, so the spacing of the others stays right.</li>
-<li>Drag a section to another place, or use <em>Reading order</em> and <em>Reverse</em>.</li>
+<li>Drag a section to another place, or use <em>Reading order</em> and <em>Reverse</em>. The choice beside <em>Reading
+  order</em> (<em>by rows</em> or <em>by columns</em>) numbers this slide's sections that way, and the slides found after
+  it too.</li>
 <li><em>Draw one…</em> adds a section that was missed, or one that was joined to a neighbor (untick the
   joined one).</li>
 <li>Select sections (Ctrl- or Shift-click) and <em>Join</em> makes them one section; <em>Split</em> takes a section

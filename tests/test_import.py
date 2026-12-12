@@ -210,6 +210,73 @@ def main() -> int:
     check("a folder of images: every readable image, in numbered order",
           listed.index("sec_s2.tif") < listed.index("sec_s10.tif") and "x.nd2" not in listed)
 
+    print("one file per channel")
+    cf = TMP / "chanfiles"
+    cf.mkdir()
+    base = section_image(seed=5)
+    for i, tag in enumerate(("DAPI", "GFP", "tdTom")):
+        tifffile.imwrite(cf / f"slide1_{tag}.tif", (base // (i + 1)).astype(np.uint16), resolution=(1e4 / 2.0, 1e4 / 2.0),
+                         resolutionunit="CENTIMETER")
+    for i in (1, 2):
+        tifffile.imwrite(cf / f"slide_s0{i}.tif", base, resolution=(1e4 / 2.0, 1e4 / 2.0), resolutionunit="CENTIMETER")
+    tifffile.imwrite(cf / "odd_DAPI.tif", base)
+    tifffile.imwrite(cf / "odd_GFP.tif", base[:300])
+    rgb = np.zeros(base.shape + (3,), np.uint8)
+    rgb[..., 1] = (base // 256).astype(np.uint8)
+    tifffile.imwrite(cf / "col_GFP.tif", rgb, photometric="rgb")
+    tifffile.imwrite(cf / "col_DAPI.tif", (base // 256).astype(np.uint8))
+    check("the channel part of a name", importing.channel_part("slide1_DAPI.tif") == ("slide1_*", "DAPI")
+          and importing.channel_part("b2 488nm.ome.tif") == ("b2 *", "488nm")
+          and importing.channel_part("x_Cy5.5_s3.tif") == ("x_*_s3", "Cy5.5")
+          and importing.channel_part("slide_s01.tif") is None and importing.channel_part("sec_2024.tif") is None)
+    files = sorted(cf.glob("*.tif"), key=picker.natural_key)
+    groups, rest = importing.channel_groups(files)
+    named = {g.name: list(g.files) for g in groups}
+    check("files named alike apart from a channel are grouped; numbered sections are not",
+          named.get("slide1") == ["DAPI", "GFP", "tdTom"] and "slide" not in named
+          and {p.name for p in rest} == {"slide_s01.tif", "slide_s02.tif"}, str(named))
+    g = next(x for x in groups if x.name == "slide1")
+    sc, why = importing.check_channel_group(g)
+    check("a good group is one image of three channels", sc is not None and sc.channels == ["DAPI", "GFP", "tdTom"]
+          and abs(sc.um_per_px - 2.0) < 1e-6, str(why))
+    bad = next(x for x in groups if x.name == "odd")
+    check("files of different sizes are not one image", importing.check_channel_group(bad)[0] is None)
+    out = importing.import_channel_files(g.files, importing.channel_group_folder(g), None,
+                                         channels={"DAPI": "DAPI", "tdTom": "568"})
+    s = A.Slide.from_folder(out)
+    check("imported as one slide: chosen channels, renamed, the files' pixels and pixel size",
+          out.name == "slide1_channels_atlas" and sorted(s.channels) == ["568", "DAPI"]
+          and np.array_equal(tifffile.imread(out / "stitched_ch568.tif"), (base // 3).astype(np.uint16))
+          and abs(s.um_per_px - 2.0) < 1e-4)
+    del s                                                       # its files are mapped: let go before writing again
+    import gc
+    gc.collect()
+    stamp = (out / importing.MARK).stat().st_mtime_ns
+    again = importing.import_channel_files(g.files, out, None, channels={"DAPI": "DAPI", "tdTom": "568"})
+    check("the same import again writes nothing", again == out and (out / importing.MARK).stat().st_mtime_ns == stamp)
+    col = next(x for x in groups if x.name == "col")
+    sc, why = importing.check_channel_group(col)
+    out = importing.import_channel_files(col.files, importing.channel_group_folder(col), 1.0)
+    check("a channel saved in color is taken as one channel (its brightest color)", sc is not None and
+          np.array_equal(tifffile.imread(out / "stitched_chGFP.tif"), (base // 256).astype(np.uint16)), str(why))
+    told = []
+    QMessageBox.information = staticmethod(lambda *a, **k: told.append(a[2]))
+    d3 = picker.SlidePicker(None, "open", str(cf), (), [cf])
+    lines = [d3.list.item(i).text().split()[0] for i in range(d3.list.count())]
+    check("the picker lists one image for the channel files, apart for the rest",
+          "slide1" in lines and "slide1_DAPI.tif" not in lines and "slide_s01.tif" in lines
+          and "odd_DAPI.tif" in lines and len(told) == 1 and "odd" in told[0], str(lines))
+    d3.chk_groups.setChecked(False)
+    lines = [d3.list.item(i).text().split()[0] for i in range(d3.list.count())]
+    check("turned off: every file on its own", "slide1_DAPI.tif" in lines and "slide1" not in lines)
+    d3.chk_groups.setChecked(True)
+    for i in range(d3.list.count()):
+        it = d3.list.item(i)
+        it.setCheckState(Qt.Checked if it.text().split()[0] == "slide1" else Qt.Unchecked)
+    got = d3.chosen()
+    check("opened: one slide of the three channels", len(got) == 1 and got[0].name == "slide1_channels_atlas"
+          and len(A.Slide.from_folder(got[0]).channels) == 3, str(got))
+
     print()
     print("FAILED: " + ", ".join(FAILED) if FAILED else "all passed")
     return 1 if FAILED else 0

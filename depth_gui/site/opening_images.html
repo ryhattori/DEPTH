@@ -612,6 +612,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#one-file-per-channel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One file per channel
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#channels" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1355,6 +1366,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#one-file-per-channel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One file per channel
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#channels" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1540,7 +1562,7 @@ number them (<code>s2</code> before <code>s10</code>); <em>Up</em> and <em>Down<
 <tbody>
 <tr>
 <td><em>a slide with several sections</em></td>
-<td>finds the sections on the slide, numbers them in reading order (rows from the top, left to right), and puts together the pieces of sections that came apart on the glass, using the slide network</td>
+<td>finds the sections on the slide, numbers them in reading order (<em>by rows</em>: rows from the top, left to right; or <em>by columns</em>: columns from the left, top to bottom), and puts together the pieces of sections that came apart on the glass, using the slide network</td>
 </tr>
 <tr>
 <td><em>one section</em></td>
@@ -1548,6 +1570,23 @@ number them (<code>s2</code> before <code>s10</code>); <em>Up</em> and <em>Down<
 </tr>
 </tbody>
 </table>
+<h2 id="one-file-per-channel">One file per channel<a class="headerlink" href="#one-file-per-channel" title="Permanent link">&para;</a></h2>
+<p>Some microscopes save each channel of an image as a file of its own, for example <code>slide1_DAPI.tif</code>,
+<code>slide1_GFP.tif</code> and <code>slide1_tdTom.tif</code>. DEPTH lists files like these as one image, <code>slide1</code>, with
+the channels DAPI, GFP and tdTom, when <em>Files named alike apart from a channel are the channels of one
+image</em> is ticked (the default). The files must be in the same folder, and their names must be the same
+apart from one part, set off by <code>_</code>, <code>-</code>, <code>.</code> or a space, that names a channel. These name a channel:</p>
+<ul>
+<li>a stain, fluorescent protein or dye: DAPI, Hoechst, Nissl, GFP, YFP, tdTom, mCherry, Cy3, AF647, and
+  others like them;</li>
+<li>a wavelength from 350 to 799, with or without <code>nm</code>: <code>488</code>, <code>561nm</code>;</li>
+<li>a channel number: <code>ch1</code>, <code>c2</code>, <code>w1</code>.</li>
+</ul>
+<p>Other numbers do not name a channel, so <code>slide_s01.tif</code> and <code>slide_s02.tif</code> stay two slides. The files
+of one image must have the same size and pixel size and hold one channel each; a channel saved as a
+color picture counts as one channel. Files named as one image that do not meet this are listed one by
+one, and DEPTH says why. The slide is made in a folder <code>&lt;name&gt;_channels_atlas</code> beside the files.
+Untick the box to list every file on its own.</p>
 <h2 id="channels">Channels<a class="headerlink" href="#channels" title="Permanent link">&para;</a></h2>
 <p>The table lists the channels by their names in the file. Untick a channel to leave it
 out. Type a new name in <em>Name to give it</em> to rename one; a name that is a wavelength (<code>488</code>) is shown
