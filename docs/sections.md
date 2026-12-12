@@ -1,5 +1,19 @@
 # The sections
 
+## Mounting the sections
+
+DEPTH numbers the sections on a slide in reading order, rows from the top and left to right within a
+row, as the slide appears in its image. Placing uses this order, since by default it lays the series
+on a smooth curve through the section numbers. Mounting the sections in this pattern, in the order
+they were cut, lets DEPTH take the cutting order straight from the slides. Start at the top left of
+the first slide, fill each row from left to right before starting the next, and fill the slides one
+after another. Keep each row level, because a section whose center lies more than half a section's
+height above or below the rest of its row is read as the start of a new row. The pieces of a torn
+section stay together in that section's place. Sections mounted in another pattern (in columns, or
+back and forth along the rows) can be put in order in the list before they are placed.
+The list is described under
+[Changing what was found](#changing-what-was-found).
+
 ## Slides with several sections
 
 Tissue brighter than the glass is found on the slide. Torn pieces
