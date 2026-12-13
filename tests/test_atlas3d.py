@@ -700,6 +700,15 @@ for _ in range(20):
     app.processEvents()
 check("Explore in 3D: the brain rebuilt in the background, from every placed section of both slides",
       ex2.volume is not None and len(ex2._order) == 6 and not ex2.panels["coronal"].view.pixmap().isNull())
+b_pl = [b for b in ex2.findChildren(QPushButton) if b.text() == "Plots and summary..."]
+asked = []
+handed = ex2.plots == w._plots                                  # noqa: SLF001
+real_plots, w._plots = w._plots, (lambda: asked.append(1))     # noqa: SLF001
+ex2.plots = w._plots                                            # noqa: SLF001 - as the window hands it over
+if b_pl:
+    b_pl[0].click()
+w._plots = real_plots                                           # noqa: SLF001
+check("the 3D tab's Plots and summary: the atlas window's", handed and len(b_pl) == 1 and asked == [1], f"{handed} {len(b_pl)} {asked}")
 ex2.close()
 out = TMP / "win_export"
 files = w.export(out)

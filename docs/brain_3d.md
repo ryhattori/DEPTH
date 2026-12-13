@@ -49,6 +49,10 @@ are as measured: at a coarser level of the atlas, a region's subregions take its
 again* measures anew after the options or a placement change. The numbers are those of
 [Plots and summary](measuring.md#plots-and-summary), with both hemispheres together.
 
+*Plots and summary...* under *Atlas* opens the same plots and summary table as the button in step
+3, in a Plots tab beside this one. Numbers already measured here are used as they are; otherwise the
+sections are measured first.
+
 ## Positive cells
 
 *Positive cells* marks the positive cells as dots on the views, found and scored as *Cells in* and

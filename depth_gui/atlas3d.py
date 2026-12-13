@@ -531,12 +531,13 @@ class BrainExplorer(QMainWindow):
     def __init__(self, items: list, atlas: A.Atlas, channels: list, colours: dict, spacing_um: float = 0.0,
                  voxel_um: float = 20.0, fill: str = "nearest", tissue_channel: Optional[str] = None,
                  name: str = "brain", parent=None, auto_build: bool = True, cell_options=None,
-                 embedded: bool = False, measured=None) -> None:
+                 embedded: bool = False, measured=None, plots=None) -> None:
         super().__init__(parent)
         if embedded:                          # a tab of the atlas window's (AtlasWindow._explore), not a window
             self.setWindowFlags(Qt.Widget)
         self.cell_options = cell_options      # the atlas window's measuring options (a callable), for the cells
         self.measured = measured              # the atlas window's measured_rows(then): the regions colored by a measure
+        self.plots = plots                    # the atlas window's Plots and summary (its Plots tab), or None
         self._heat = None                     # HeatAtlas: the atlas with each region in its measure's color
         self._heat_rows = None                # (rows, options, spacing) measured
         self._cells = None                    # the positive cells found: {"ap", "dv", "ml", "slide", "section", ...}
@@ -723,6 +724,13 @@ class BrainExplorer(QMainWindow):
         af.addRow("Thickness", self.spn_line)
         af.addRow("Opacity", self.sld_alpha)
         af.addRow(self.chk_names)
+        if self.plots is not None:
+            b_plots = QPushButton("Plots and summary...")
+            b_plots.setToolTip("What is measured (the atlas window's Measurement options) by region, as plots in a\n"
+                               "Plots tab: the regions ranked, a region's layers, along the series, left against\n"
+                               "right; and a summary table. The numbers By a measure colors with, if measured already.")
+            b_plots.clicked.connect(lambda: self.plots())
+            af.addRow(b_plots)
         self._atlas_controls()
 
         g_reg = QGroupBox("Region")

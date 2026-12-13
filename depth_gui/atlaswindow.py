@@ -4069,7 +4069,8 @@ class AtlasWindow(QMainWindow):
                              spacing_um=self.sp_spacing.value(), voxel_um=float(self.cmb_voxel.currentData()),
                              fill=self.cmb_fill.currentData(), tissue_channel=self.cmb_auto_channel.currentText(),
                              name=self._series_name(), parent=self, auto_build=auto_build,
-                             cell_options=self.options, embedded=True, measured=self.measured_rows)
+                             cell_options=self.options, embedded=True, measured=self.measured_rows,
+                             plots=self._plots)
 
     def _explore(self, built=None, popup: bool = True) -> None:
         """Explore in 3D: a new explorer, in the window's 3-D tab (shown; the one there before closed) - or
