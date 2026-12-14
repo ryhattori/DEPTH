@@ -359,7 +359,9 @@ class ResultsPanel(QWidget):
         self.b_save.setEnabled(True)
         while self.canvas_lay.count():
             it = self.canvas_lay.takeAt(0)
-            if it.widget() is not None:
+            if it.widget() is not None:                         # off the screen now, not when deleted
+                it.widget().hide()
+                it.widget().setParent(None)
                 it.widget().deleteLater()
         canvas = self._Canvas(fig)
         self.canvas_lay.addWidget(self._Toolbar(canvas, self))
