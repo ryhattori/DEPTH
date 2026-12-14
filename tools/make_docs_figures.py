@@ -315,7 +315,55 @@ def inputs() -> tuple:
         "Choose which under Each image is when opening. A file holding several images is listed image by image.", "\n".join(b)
 
 
-FIGS = {"workflow": workflow, "placing": placing, "inputs": inputs}
+def _order_slide(b: list, sx: float, sy: float, by_rows: bool) -> None:
+    """A slide of 2 rows x 4 sections, each at its own angle, numbered and joined in the order DEPTH reads them."""
+    angles = [0, 90, -25, 180, 20, -90, 160, 40]
+    w, h, r = 300, 150, 21
+    b.append(f'<rect x="{sx}" y="{sy}" width="{w}" height="{h}" rx="8" fill="#0b1118" stroke="#4b5f75"/>')
+    centers = {(row, col): (sx + 45 + col * 70, sy + 42 + row * 68) for row in range(2) for col in range(4)}
+    order = ([(row, col) for row in range(2) for col in range(4)] if by_rows
+             else [(row, col) for col in range(4) for row in range(2)])
+    pts = [centers[k] for k in order]
+    path = " ".join(f"{x},{y}" for x, y in pts)
+    b.append(f'<polyline points="{path}" fill="none" stroke="{ACCENT}" stroke-width="2"/>')
+    for n, k in enumerate(order, 1):
+        cx, cy = centers[k]
+        i = k[0] * 4 + k[1]
+        b.append(f'<g transform="rotate({angles[i]} {cx} {cy})">{brain(cx, cy, r, inner=True, width=1)}</g>')
+        b.append(f'<circle cx="{cx - 24}" cy="{cy - 22}" r="9" fill="{ACCENT}"/>')
+        b.append(text(cx - 24, cy - 18, str(n), 10.5, "#0b1118", weight="700"))
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):                # an arrowhead half way along each step
+        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+        ang = math.degrees(math.atan2(y1 - y0, x1 - x0))
+        b.append(f'<polygon points="{mx + 6},{my} {mx - 5},{my - 5} {mx - 5},{my + 5}" fill="{LIGHT}" '
+                 f'transform="rotate({ang:.1f} {mx} {my})"/>')
+
+
+def mounting() -> tuple:
+    b = []
+    y, h = 110, 290
+    b.append(card(40, y, 360, h, None, "By rows (the default)"))
+    _order_slide(b, 70, y + 56, True)
+    b.append(lines(220, y + 236, ["rows from the top, left to right in each row;",
+                                  "the next slide goes on: 9, 10, ..."], 12))
+    b.append(card(420, y, 360, h, None, "By columns"))
+    _order_slide(b, 450, y + 56, False)
+    b.append(lines(600, y + 236, ["columns from the left, top to bottom in each;",
+                                  "choose by columns when opening the slides"], 12))
+    b.append(card(800, y, 360, h, None, "What matters"))
+    tx = 824
+    rows = [("The order: mount the sections in the", INK), ("order they were cut.", DIM), ("", DIM),
+            ("Not the angle: each section may lie", INK), ("at any angle, even upside down.", DIM), ("", DIM),
+            ("Keep each row level (each column", INK), ("straight): a section more than half a", DIM),
+            ("section off its row starts a new row.", DIM), ("", DIM),
+            ("Read as the slide appears in its", INK), ("image. Torn pieces stay in place.", DIM)]
+    for i, (row, fill) in enumerate(rows):
+        b.append(text(tx, y + 70 + i * 18, row, 12.5, fill, "start"))
+    return 430, "Mounting the sections", \
+        "DEPTH reads the cutting order from where the sections lie on the slides.", "\n".join(b)
+
+
+FIGS = {"workflow": workflow, "placing": placing, "inputs": inputs, "mounting": mounting}
 
 
 def render(svg: Path) -> bool:

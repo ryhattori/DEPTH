@@ -54,7 +54,7 @@ check("their pictures exist", len(pics) >= 10 and all((DOCS / p).is_file() for _
 check("every picture says what it shows and carries its class",
       all(re.search(r"!\[[^\]]{20,}\]\(%s\)\{ \.(screenshot|diagram)" % re.escape(p), pages[n]) for n, p in pics))
 figs = sorted({p for _n, p in pics if p.startswith("figures/")})
-check("three drawn figures, each with its source", len(figs) == 3
+check("four drawn figures, each with its source", len(figs) == 4
       and all((DOCS / f).with_suffix(".svg").is_file() for f in figs))
 readme = (ROOT / "README.md").read_text(encoding="utf-8")
 targets = re.findall(r"\]\((docs/[^)\s#]+)", readme)

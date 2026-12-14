@@ -32,7 +32,7 @@ Choose what one image holds. This applies to every image in the dialog.
 
 | choice | what DEPTH does |
 |---|---|
-| *a slide with several sections* | finds the sections on the slide, numbers them in reading order (*by rows*: rows from the top, left to right; or *by columns*: columns from the left, top to bottom), and puts together the pieces of sections that came apart on the glass, using the slide network |
+| *a slide with several sections* | finds the sections on the slide (see [Mounting the sections](sections.md#mounting-the-sections)), numbers them in reading order (*by rows*: rows from the top, left to right; or *by columns*: columns from the left, top to bottom), and puts together the pieces of sections that came apart on the glass, using the slide network |
 | *one section* | takes all the tissue in the image as one section; the images' order is the sections' order. The slide network is not used |
 
 ## One file per channel

@@ -2,6 +2,10 @@
 
 ## Mounting the sections
 
+![Mounting the sections: numbered by rows (rows from the top, left to right) or by columns (columns from the left, top to bottom), each section at any angle; what matters is the order they were cut in, rows kept level](figures/mounting.png){ .diagram }
+
+What matters on the slides is the **order** of the sections, not their angle: a section may lie at any angle, sideways or upside down.
+
 DEPTH numbers the sections on a slide in reading order, rows from the top and left to right within a
 row, as the slide appears in its image. Placing uses this order, since by default it lays the series
 on a smooth curve through the section numbers. Mounting the sections in this pattern, in the order
