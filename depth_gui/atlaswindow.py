@@ -130,6 +130,17 @@ def stitched_folder(folder) -> Optional[Path]:
     return subs[0] if len(subs) == 1 else None
 
 
+def _start_channel(chans: list, remembered="") -> str:
+    """The channel a list starts on: the one remembered from before where these images have it, else the one named
+    like a nuclear stain (DAPI, Hoechst, Nissl, a 350-409 nm excitation...) or the bright-field tissue channel, else
+    the first - not the first whatever it is, when the images come from another microscope than the last ones."""
+    from . import importing                                     # noqa: PLC0415
+    remembered = str(remembered or "")
+    if remembered in chans:
+        return remembered
+    return importing.guess_registration_channel(list(chans))
+
+
 _LEFT_RUNNING: list = []           # background checks still running when their window closed: kept until they end
 
 
@@ -1292,7 +1303,7 @@ class AtlasWindow(QMainWindow):
         self._fill_directions()
         self.cmb_auto_channel = QComboBox()
         self.cmb_auto_channel.addItems(chans)
-        self.cmb_auto_channel.setCurrentText(str(self.settings.value("atlas/auto_channel", chans[0])))
+        self.cmb_auto_channel.setCurrentText(_start_channel(chans, self.settings.value("atlas/auto_channel", "")))
         self.cmb_auto_channel.setToolTip("The channel the sections are found and placed by - a nuclear or\n"
                                          "autofluorescence channel that shows the whole section works best.")
         self.chk_orient = QCheckBox("Find how each section lies (any angle)")
@@ -1532,6 +1543,7 @@ class AtlasWindow(QMainWindow):
         self.chk_cells.setToolTip("Count cells per region (per mm2 too).")
         self.cmb_cell_channel = QComboBox()
         self.cmb_cell_channel.addItems(chans)
+        self.cmb_cell_channel.setCurrentText(_start_channel([c for c in chans if c != "tissue"] or chans))
         self.cmb_cell_channel.currentTextChanged.connect(lambda _: self._cells_changed())
         self.cmb_cell_method = QComboBox()
         self.cmb_cell_method.addItem("Nuclei", "nuclei")

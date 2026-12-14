@@ -163,6 +163,13 @@ def main() -> int:
           and importing.guess_registration_channel(["GFP", "Hoechst"]) == "Hoechst"
           and importing.guess_registration_channel(["488", "405", "561"]) == "405"
           and importing.guess_registration_channel(["GFP", "mCherry"]) == "GFP")
+    from depth_gui.atlaswindow import _start_channel  # noqa: PLC0415
+    check("the window's channel lists start on the remembered channel where the images have it, else on the nuclear "
+          "stain - not on the first channel",
+          _start_channel(["GFP", "DAPI", "AF647"], "385") == "DAPI"
+          and _start_channel(["488", "405", "561"], "") == "405"
+          and _start_channel(["385", "473", "568"], "568") == "568"
+          and _start_channel(["GFP", "mCherry"], "385") == "GFP")
     check("a very large slide is offered smaller, a small one as it is",
           importing.suggest_shrink((80000, 120000), 0.25) >= 4 and importing.suggest_shrink((3000, 4000), 0.65) == 1)
 
