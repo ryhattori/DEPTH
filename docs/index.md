@@ -25,7 +25,7 @@ ordinary computer: no graphics card is needed.
 
 ![From images to a measured brain in five steps: open the images, place the sections, check them, measure, and see the brain in 3D](figures/workflow.png){ .diagram }
 
-![The DEPTH window: the slides and sections on the left, a section with the atlas's region outlines over it in the middle, and the three steps of the work on the right](shots/atlas.png){ .screenshot }
+![The brain in 3D: an original coronal section with the atlas's outlines over a labeled injection, sagittal and horizontal slices through the rebuilt brain, and the brain in 3D with the injected areas picked out in color](shots/atlas3d.png){ .screenshot }
 
 ## What do you want to do?
 
