@@ -13,9 +13,10 @@ ordinary computer: no graphics card is needed.
 </div>
 
 <div class="docs-steps">
-<a class="docs-step" href="installation.html"><span class="n">1</span><span class="t">Install</span><span class="d">An installer on Windows, or one pip command on Windows, macOS or Linux</span></a>
-<a class="docs-step" href="opening_images.html"><span class="n">2</span><span class="t">Open your images</span><span class="d">Slides with many sections, or one image per section</span></a>
-<a class="docs-step" href="placing.html"><span class="n">3</span><span class="t">Place the sections</span><span class="d">One click, then check each section</span></a>
+<a class="docs-step" href="sections.html#mounting-the-sections"><span class="n">1</span><span class="t">Mount the sections</span><span class="d">In the order they were cut, by rows or by columns, at any angle</span></a>
+<a class="docs-step" href="installation.html"><span class="n">2</span><span class="t">Install</span><span class="d">An installer on Windows, or one pip command on Windows, macOS or Linux</span></a>
+<a class="docs-step" href="opening_images.html"><span class="n">3</span><span class="t">Open your images</span><span class="d">Slides with many sections, or one image per section</span></a>
+<a class="docs-step" href="placing.html"><span class="n">4</span><span class="t">Place the sections</span><span class="d">One click, then check each section</span></a>
 </div>
 
 !!! tip "No images of your own yet?"
