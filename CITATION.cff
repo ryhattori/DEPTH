@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+title: "DEPTH: damage-robust registration of mouse brain sections to a 3D atlas"
+message: "If you use DEPTH in work you publish, please cite the manuscript below."
+type: software
+authors:
+  - given-names: Ryoma
+    family-names: Hattori
+    affiliation: "University of Florida"
+repository-code: "https://github.com/ryhattori/DEPTH"
+license: GPL-3.0-or-later
+version: 1.0.0
+abstract: >-
+  DEPTH (Damage-robust Estimation of Placement in Three-dimensional Histology)
+  places images of mouse brain sections in the 3D brain atlas, lets you check and
+  correct every placement, measures by brain region, and puts the brain back
+  together in 3D.
+preferred-citation:
+  type: article
+  title: "From slides to atlas in minutes: adaptive slide scanning and damage-robust 3D brain registration"
+  authors:
+    - given-names: Frank
+      family-names: Zamudio
+    - given-names: Elizabeth
+      family-names: Lekah
+    - given-names: Kuenbae
+      family-names: Sohn
+    - given-names: Adriana
+      family-names: Amrein Almira
+    - given-names: Ryoma
+      family-names: Hattori
+  journal: "bioRxiv"
+  year: 2026
+  doi: "10.64898/2026.12.12.773439"
+  url: "https://www.biorxiv.org/content/10.64898/2026.12.12.773439v1"
+  notes: "Frank Zamudio, Elizabeth Lekah, Kuenbae Sohn and Adriana Amrein Almira contributed equally."

@@ -109,3 +109,12 @@ ordinary computer: no graphics card is needed.
 !!! note "About this manual"
     The **Manual** button in DEPTH's window (or F1) opens the copy installed with your version; it
     works offline, search included.
+
+## Citation
+
+If you use DEPTH in work you publish, please cite:
+
+Zamudio F\*, Lekah E\*, Sohn K\*, Amrein Almira A\*, Hattori R. From slides to atlas in minutes: adaptive slide scanning and damage-robust 3D brain registration. *bioRxiv* (2026).
+[doi:10.64898/2026.12.12.773439](https://www.biorxiv.org/content/10.64898/2026.12.12.773439v1)
+
+\* These authors contributed equally.

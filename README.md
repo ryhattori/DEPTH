@@ -30,7 +30,7 @@ region, and see the brain rebuilt in 3D. It runs on an ordinary computer: no gra
   real ones are, where every pixel's true coordinate is known.
 - **Closer to each expert than the experts are to each other.** On sections aligned independently by
   two expert anatomists, intact and damaged, DEPTH agreed more closely with each expert than the two
-  experts agreed with each other (manuscript in preparation; see [Citation](#citation)).
+  experts agreed with each other ([preprint](https://www.biorxiv.org/content/10.64898/2026.12.12.773439v1); see [Citation](#citation)).
 - **Whole slides in, with nothing cropped by hand.** A second network finds the sections on a slide,
   puts the pieces of one section together and numbers them in order. Sections mounted face down are
   found and turned over, and a series is lined up on one cutting angle.
@@ -146,5 +146,7 @@ none of it.
 
 ## Citation
 
-Hattori R. *From slides to atlas in minutes: adaptive slide scanning and damage-robust 3D brain
-registration* (in preparation).
+Zamudio F\*, Lekah E\*, Sohn K\*, Amrein Almira A\*, Hattori R. From slides to atlas in minutes: adaptive slide scanning and damage-robust 3D brain registration. *bioRxiv* (2026).
+[doi:10.64898/2026.12.12.773439](https://www.biorxiv.org/content/10.64898/2026.12.12.773439v1)
+
+\* These authors contributed equally.
