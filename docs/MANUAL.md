@@ -32,4 +32,3 @@ website from your own installation, with search; here they are as files.
 - [With FathomScan](fathomscan.md)
 - [The Python library](python_library.md)
 - [For developers](developers.md)
-- [Building these docs](building_docs.md)

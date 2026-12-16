@@ -67,7 +67,6 @@ nav:
       - With FathomScan: fathomscan.md
       - The Python library: python_library.md
       - For developers: developers.md
-      - Building these docs: building_docs.md
 
 plugins:
   - search
