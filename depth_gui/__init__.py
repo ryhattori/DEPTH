@@ -22,3 +22,29 @@ def _windows_version_without_console() -> None:
 
 
 _windows_version_without_console()
+
+
+def _workers_without_console() -> None:
+    """The fit's worker processes started with pythonw.exe when this program has no console: started as python.exe
+    with none (the Updates button's restart, `python -m depth_gui` detached), each of its 16 workers - python.exe
+    too, a console program - got a console window of its own on opening a folder and on rebuilding the brain (17 Dec
+    2026, after an update). From a terminal they keep python.exe and print to it as before."""
+    import sys
+    if sys.platform != "win32":
+        return
+    from pathlib import Path
+    exe = Path(sys.executable)
+    windowless = exe.with_name("pythonw.exe")
+    if exe.name.lower() != "python.exe" or not windowless.is_file():
+        return
+    try:
+        import ctypes
+        if ctypes.windll.kernel32.GetConsoleWindow():               # a console to share: as it is
+            return
+    except (AttributeError, OSError):
+        return
+    import multiprocessing
+    multiprocessing.set_executable(str(windowless))
+
+
+_workers_without_console()

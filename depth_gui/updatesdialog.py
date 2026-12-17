@@ -176,7 +176,12 @@ class UpdatesButton(QPushButton):
         UpdatesDialog(self).exec()
 
     def restart_command(self) -> list:
-        return [updates.python(), "-m", updates.PROGRAMS[self.names[0]].start]
+        """The program started again after its update, windowless (pythonw.exe): with python.exe each of its worker
+        processes opened a console window (17 Dec 2026)."""
+        exe = updates.python()
+        windowless = os.path.join(os.path.dirname(exe), "pythonw.exe")
+        return [windowless if os.name == "nt" and os.path.isfile(windowless) else exe, "-m",
+                updates.PROGRAMS[self.names[0]].start]
 
     def install(self) -> bool:
         """Close the program, update, start again. False when nothing was started."""
