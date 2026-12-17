@@ -5,8 +5,15 @@
 Download `DEPTH-Setup-<version>.exe` from the [Releases](https://github.com/ryhattori/DEPTH/releases) page and run
 it. It needs no administrator rights and nothing installed first: it sets up its own Python in
 `%LOCALAPPDATA%\Programs\DEPTH` (it downloads about 1 GB, so keep the computer online) and adds DEPTH to the Start
-menu and, if you like, the desktop. Windows may warn about an unknown publisher: **More info > Run anyway**. The
-**Updates** button in DEPTH installs newer versions; uninstall it from Settings > Apps.
+menu and, if you like, the desktop. The **Updates** button in DEPTH installs newer versions; uninstall it from
+Settings > Apps.
+
+The installer is not signed with a code-signing certificate, so Windows and your browser treat it with caution:
+
+- **The browser may hold the download.** Chrome and Edge keep a program that few people have downloaded under a
+  name like `Unconfirmed 123456.crdownload` until you confirm it. Open the downloads list (**Ctrl+J**) and choose
+  **Keep**, then **Keep anyway**; the file then gets its own name.
+- **Windows may warn about an unknown publisher** when you run it: **More info > Run anyway**.
 
 To add packages to that copy (the graphics-card ones below, for example), use its own Python:
 `"%LOCALAPPDATA%\Programs\DEPTH\env\python.exe" -m pip install ...`.
