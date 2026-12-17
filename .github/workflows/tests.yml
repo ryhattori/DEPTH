@@ -1,6 +1,8 @@
 # Every test suite (tests/run_all.py) on Linux and macOS - the systems DEPTH is installed on with pip; the
-# Windows installer's copy is tested on Windows by hand. Each with the versions the installer pins
-# (installer/constraints.txt: the environment DEPTH is tested in) and with the newest ones pip gives a new user.
+# Windows installer's copy is tested on Windows by hand. With the newest versions pip gives a new user, and on
+# Linux also with those the installer pins (installer/constraints.txt: the environment DEPTH is tested in). Not
+# macOS with the pinned ones: no Mac install gets them, and numba 0.60 crashes there compiling beside numpy's
+# linear algebra in another thread (17 Dec 2026).
 # Each job's table of suites is on the run's page.
 name: tests
 
@@ -28,6 +30,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         deps: [pinned, newest]
+        exclude:
+          - os: macos-latest
+            deps: pinned
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

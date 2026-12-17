@@ -375,8 +375,21 @@ def unlike(x, y, path="") -> str:
     return "" if alike(x, y) else f"{path}: {x!r} / {y!r}"
 
 
-check("each section's own mirror line, and its sides' differences", alike(fast, plain) and all(v is not None for v in fast),
-      unlike(fast, plain))
+def near(x, y, tol=1e-6) -> bool:
+    """alike(), but arrays of floats may differ by tol: newer numba (0.68) rounds the sides' differences in the last
+    float32 bit (at most 4e-9 on values near 0.24; 17 Dec 2026, the tests on Linux and macOS)."""
+    if isinstance(x, (list, tuple)):
+        return isinstance(y, (list, tuple)) and len(x) == len(y) and all(near(p, q, tol) for p, q in zip(x, y))
+    if isinstance(x, dict):
+        return isinstance(y, dict) and x.keys() == y.keys() and all(near(x[k], y[k], tol) for k in x)
+    if isinstance(x, np.ndarray) and x.dtype.kind == "f":
+        return (isinstance(y, np.ndarray) and x.shape == y.shape and x.dtype == y.dtype
+                and bool(np.allclose(x, y, rtol=0.0, atol=tol, equal_nan=True)))
+    return alike(x, y)
+
+
+check("each section's own mirror line, and its sides' differences (to 1e-6)",
+      near(fast, plain) and all(v is not None for v in fast), unlike(fast, plain))
 fast, plain = both(lambda: [A._rigid_fit(views_[i][0]["385"], views_[i][1], views_[i + 1][0]["473"], views_[i + 1][1],
                                          d_, 1.0 + 0.1 * i, refine=r_)
                             for i in range(len(views_) - 1) for d_ in (0.0, 90.0, 200.0) for r_ in (False, True)])

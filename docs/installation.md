@@ -21,6 +21,11 @@ conda activate depth
 pip install "depth-registration[all] @ git+https://github.com/ryhattori/DEPTH.git"
 ```
 
+On a Mac with an Apple chip, the networks' results depend slightly on how many CPU threads share the
+work, so the same images can be placed a little differently on Macs with different numbers of cores
+(on Intel and AMD processors they are placed the same, to the last bit). Use `--threads` (or the same
+computer) when placements must match exactly.
+
 `[all]` installs the application and the readers of microscope file formats. `[gui]` installs the
 application alone (TIFF, OME-TIFF, PNG and JPEG are read without the extra readers), and without
 either you get the library alone.
