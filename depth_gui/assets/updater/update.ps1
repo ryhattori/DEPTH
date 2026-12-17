@@ -236,10 +236,12 @@ function Finish([bool]$ok, [string]$why = "") {
                 if ($rest.Count) { Start-Process -FilePath $r[0] -ArgumentList $rest -WorkingDirectory $env:USERPROFILE }
                 else { Start-Process -FilePath $r[0] -WorkingDirectory $env:USERPROFILE }
             } catch { Note "Could not start ${name}: $_" }
-            $closer = New-Object System.Windows.Forms.Timer
-            $closer.Interval = 2500
-            $closer.Add_Tick({ $closer.Stop(); $form.Close() })
-            $closer.Start()
+            # closes the window 2.5 s on: the timer is the script's, and the handler stops it by its own handle (a
+            # variable of this function is gone by then - "a method on a null-valued expression", 17 Dec 2026)
+            $script:closer = New-Object System.Windows.Forms.Timer
+            $script:closer.Interval = 2500
+            $script:closer.Add_Tick({ param($sender, $e) $sender.Stop(); $form.Close() })
+            $script:closer.Start()
         }
     } else {
         $title.Text = "The update did not finish"
