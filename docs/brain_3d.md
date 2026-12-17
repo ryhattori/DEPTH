@@ -82,10 +82,13 @@ and *Open in napari* does it instead.
 
 | button | what is saved |
 |---|---|
-| *Save…* (in each view's title row) | that view as shown - zoom, colors, outlines, names, regions picked out, crosshair - as PNG or TIFF, drawn again at *Image size* (by default four times the screen's) |
-| *Save the views…* | all four at once, and each slice view's channels as 32-bit TIFFs of the values shown, with `views.json` |
+| *Save view…* (in each view's title row) | that view as shown - zoom, colors, outlines, names, regions picked out, scale bar - as PNG or TIFF, drawn again at *'Save view…' size* (by default four times the screen's); a slice view also as PDF or SVG, the atlas's outlines, names and scale bar as lines and text. The crosshair and the 3D view's slice frames are left out |
+| *Save full resolution…* (the original section's view) | the part of the section on screen at the scan's own pixels, as PNG, TIFF, PDF or SVG |
+| *Save all sections with atlas overlay…* | every section (or those named, such as `1-5, 8`), each as cut, with the channels chosen (all by default) and the atlas drawn over it as the original-section view draws it, the regions' names on it if asked (their size adjustable): at low resolution (the view's pixels, about 8 µm, drawn 4× larger) or the scans' own; PNG, TIFF, PDF or SVG |
 | *Save the volume…* | a 16-bit TIFF stack per channel (ImageJ's format, with the voxel size, so Fiji opens it to scale), the atlas's labels on the same grid, `volume.json` and `open_in_napari.py` |
 | *Open in napari* | saves the volume to a scratch folder and opens it in napari, run in a Python of its own |
+
+*'Save view…' size* (at the bottom of *Export*) is only for the views' own *Save view…* buttons.
 
 For napari, a `napari-venv` in your home folder is found by itself (or choose its `python` with
 *napari's Python…*). To make one:

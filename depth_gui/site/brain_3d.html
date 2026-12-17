@@ -1476,12 +1476,16 @@ and <em>Open in napari</em> does it instead.</p>
 </thead>
 <tbody>
 <tr>
-<td><em>Save…</em> (in each view's title row)</td>
-<td>that view as shown - zoom, colors, outlines, names, regions picked out, crosshair - as PNG or TIFF, drawn again at <em>Image size</em> (by default four times the screen's)</td>
+<td><em>Save view…</em> (in each view's title row)</td>
+<td>that view as shown - zoom, colors, outlines, names, regions picked out, scale bar - as PNG or TIFF, drawn again at <em>'Save view…' size</em> (by default four times the screen's); a slice view also as PDF or SVG, the atlas's outlines, names and scale bar as lines and text. The crosshair and the 3D view's slice frames are left out</td>
 </tr>
 <tr>
-<td><em>Save the views…</em></td>
-<td>all four at once, and each slice view's channels as 32-bit TIFFs of the values shown, with <code>views.json</code></td>
+<td><em>Save full resolution…</em> (the original section's view)</td>
+<td>the part of the section on screen at the scan's own pixels, as PNG, TIFF, PDF or SVG</td>
+</tr>
+<tr>
+<td><em>Save all sections with atlas overlay…</em></td>
+<td>every section (or those named, such as <code>1-5, 8</code>), each as cut, with the channels chosen (all by default) and the atlas drawn over it as the original-section view draws it, the regions' names on it if asked (their size adjustable): at low resolution (the view's pixels, about 8 µm, drawn 4× larger) or the scans' own; PNG, TIFF, PDF or SVG</td>
 </tr>
 <tr>
 <td><em>Save the volume…</em></td>
@@ -1493,6 +1497,7 @@ and <em>Open in napari</em> does it instead.</p>
 </tr>
 </tbody>
 </table>
+<p><em>'Save view…' size</em> (at the bottom of <em>Export</em>) is only for the views' own <em>Save view…</em> buttons.</p>
 <p>For napari, a <code>napari-venv</code> in your home folder is found by itself (or choose its <code>python</code> with
 <em>napari's Python…</em>). To make one:</p>
 <div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>%USERPROFILE%<span class="se">\n</span>apari-venv

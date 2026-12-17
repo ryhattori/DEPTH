@@ -286,7 +286,7 @@ def save_section(path, st: dict, look: dict, full: bool, caption: str = "", stat
     if not p.begin(dev):
         return False
     try:
-        _paint_section(p, w, h, img, lines, look, caption, um_px)
+        _paint_section(p, w, h, img, lines, look, caption, um_px, _name_labels(st, look))
     finally:
         p.end()
     return True
@@ -314,8 +314,49 @@ def _section_layers(st: dict, look: dict, full: bool, state: dict) -> Optional[t
     return _qimage(np.ascontiguousarray(rgb)), lines, 4, st["upx"] / 4.0
 
 
-def _paint_section(p: QPainter, w: int, h: int, img: QImage, lines, look: dict, caption: str, um_px: float) -> None:
-    """The section's picture over w x h, the outlines, caption and scale bar over it (lines and text sized to it)."""
+def _name_labels(st: dict, look: dict) -> Optional[np.ndarray]:
+    """The section's labels the way its picture is drawn (mirrored when mounted face down), for the regions' names -
+    None when the names are not wanted or no atlas is drawn."""
+    if not look.get("names") or look["mode"] == "Off" or look.get("atlas") is None:
+        return None
+    labels = st["labels"]
+    return labels[:, ::-1] if st["flip"] else labels
+
+
+def _draw_names(p: QPainter, w: int, h: int, labels: np.ndarray, atlas, size_px: float) -> None:
+    """The regions' acronyms over a w x h picture of `labels`, as the views write them (NameLabels): each at the
+    point of its region furthest from any border, white with a dark edge, where the region holds it. Drawn as
+    outlines of the letters, so a PDF or SVG keeps them as vectors."""
+    from PySide6.QtGui import QPainterPath                         # noqa: PLC0415
+    sx, sy = w / labels.shape[1], h / labels.shape[0]
+    need = (size_px * 3.75) ** 2                                   # as the views: 1600 screen pixels for 8 pt
+    f = QFont()
+    f.setPixelSize(max(1, int(round(size_px))))
+    f.setBold(True)
+    fm = None
+    edge = QPen(QColor(0, 0, 0, 210))
+    edge.setWidthF(max(1.0, size_px / 6.0))
+    edge.setJoinStyle(Qt.RoundJoin)
+    shown = 0
+    for n, sid, r, c in AW.NameLabels.spots(labels):
+        if n * sx * sy < need or shown >= 300:
+            break
+        text = atlas.shown(sid)
+        if not text or text == "root":
+            continue
+        path = QPainterPath()
+        path.addText(0, 0, f, text)
+        b = path.boundingRect()
+        path.translate((c + 0.5) * sx - b.center().x(), (r + 0.5) * sy - b.center().y())
+        p.strokePath(path, edge)
+        p.fillPath(path, QColor(255, 255, 255))
+        shown += 1
+
+
+def _paint_section(p: QPainter, w: int, h: int, img: QImage, lines, look: dict, caption: str, um_px: float,
+                   names: Optional[np.ndarray] = None) -> None:
+    """The section's picture over w x h, the outlines, the regions' names, caption and scale bar over it (lines and
+    text sized to it)."""
     from .widgets import outline_path, scale_bar_length          # noqa: PLC0415
     p.setRenderHint(QPainter.SmoothPixmapTransform, True)
     p.drawImage(QRectF(0, 0, w, h), img)
@@ -328,6 +369,8 @@ def _paint_section(p: QPainter, w: int, h: int, img: QImage, lines, look: dict, 
         p.setPen(pen)
         p.setBrush(Qt.NoBrush)
         p.drawPath(outline_path(lines, w / lines.shape[1], h / lines.shape[0]))
+    if names is not None:
+        _draw_names(p, w, h, names, look["atlas"], look.get("name_px", 10.0) * d)
     f = QFont()
     f.setPixelSize(int(round(14 * d)))
     p.setFont(f)
@@ -378,7 +421,7 @@ def section_picture(st: dict, look: dict, full: bool, caption: str = "", state: 
     out = QImage(w, h, QImage.Format_RGB888)
     p = QPainter(out)
     try:
-        _paint_section(p, w, h, img, lines, look, caption, um_px)
+        _paint_section(p, w, h, img, lines, look, caption, um_px, _name_labels(st, look))
     finally:
         p.end()
     dpm = int(round(1e6 / um_px))                               # its pixel size, for programs that read it
@@ -400,7 +443,7 @@ class Panel(QWidget):
         self.title.setObjectName("readout")
         self.btn_save = _save_button(
             f"Save the {name} view as it is shown - its zoom and position, colors, outlines, names and the regions\n"
-            f"picked out - at the pixels it has now (Export's Image size): a PNG or TIFF image, or a PDF or SVG with\n"
+            f"picked out - at the pixels it has now (Export's 'Save view...' size): a PNG or TIFF image, or a PDF or SVG with\n"
             f"the outlines, names and scale bar as lines and text.")
         # an original section's: its part on screen read from the scan at its own pixels - only on this button, the
         # reading slow (17 Dec 2026, user)
@@ -453,7 +496,7 @@ class Brain3DView(QWidget):
         lay.setSpacing(2)
         self.title = QLabel("3D")
         self.title.setObjectName("readout")
-        self.btn_save = _save_button("Save the 3D view as it is shown, as a PNG or TIFF image (Export's Image size).")
+        self.btn_save = _save_button("Save the 3D view as it is shown, as a PNG or TIFF image (Export's 'Save view...' size).")
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
         top.addWidget(self.title, 1)
@@ -1152,20 +1195,24 @@ class BrainExplorer(QMainWindow):
         b_sections.clicked.connect(self._save_sections)
         self.cmb_save_scale = QComboBox()
         for k_ in (1, 2, 4, 8):
-            self.cmb_save_scale.addItem(f"{k_}× the view on screen" if k_ > 1 else "as on screen", float(k_))
+            self.cmb_save_scale.addItem(f"{k_}× as on screen" if k_ > 1 else "as on screen", float(k_))
         self.cmb_save_scale.setCurrentIndex(max(0, self.cmb_save_scale.findData(
             float(self.settings.value("atlas/view_scale", 4.0)))))
-        self.cmb_save_scale.setToolTip("How large the views' 'Save view...' draws them: the view drawn\n"
+        self.cmb_save_scale.setToolTip("Only for each view's own 'Save view...' button (the slice views and the 3D view),\n"
+                                       "not 'Save the volume...' or 'Save all sections with atlas overlay...'.\n\n"
+                                       "How large 'Save view...' draws a view: the view drawn\n"
                                        "again that many times larger - its lines, names and scale bar with it - from\n"
                                        "the picture's own pixels (the rebuilt brain's grid; an original section as\n"
                                        "fine as it is zoomed), and the 3D view drawn again at that size. An original\n"
                                        "section at the scan's own pixels: its view's 'Save full resolution...'.")
         self.cmb_save_scale.currentIndexChanged.connect(
             lambda _i: self.settings.setValue("atlas/view_scale", self.cmb_save_scale.currentData()))
+        lbl_scale = QLabel("'Save view...' size")
+        lbl_scale.setToolTip(self.cmb_save_scale.toolTip())
         xl.addWidget(b_save)
-        xl.addWidget(row(QLabel("Image size"), self.cmb_save_scale, stretch_last=True))
         xl.addWidget(b_sections)
         xl.addWidget(row(b_nap, b_nap_py, stretch_last=False))
+        xl.addWidget(row(lbl_scale, self.cmb_save_scale, stretch_last=True))   # (the views' own Save view... buttons)
         rl.addStretch(1)
 
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -2363,7 +2410,7 @@ class BrainExplorer(QMainWindow):
         return self.panels[name].view.render_image(k)
 
     def _save_scale(self) -> float:
-        """How many times its size on screen a view is saved at (Export's 'Image size')."""
+        """How many times its size on screen a view is saved at (Export's 'Save view...' size)."""
         return float(self.cmb_save_scale.currentData()) if hasattr(self, "cmb_save_scale") else 4.0
 
     def _full_possible(self, name: str) -> bool:
@@ -2434,12 +2481,13 @@ class BrainExplorer(QMainWindow):
         view.set_detail_outlines(lines, rect)
         return True
 
-    def _look(self) -> dict:
-        """How the original sections are drawn now, for _full_rgb and section_picture (on another thread)."""
-        chans = list(self._visible())
+    def _look(self, chans: Optional[list] = None) -> dict:
+        """How the original sections are drawn now, for _full_rgb and section_picture (on another thread): these
+        channels (the ones ticked unless given), with their colors and brightness."""
+        chans = list(self._visible() if chans is None else chans)
         mode = self._mode()
         at, rmode, _c = self._draw_with(mode, None)
-        gains = {ch: self.sld_ch[ch].value() for ch in chans}
+        gains = {ch: self.sld_ch[ch].value() for ch in chans}           # (every channel has its slider)
         ranges_now = dict(self._ranges)
 
         def ranges(st, chans=chans):
@@ -2601,10 +2649,40 @@ class BrainExplorer(QMainWindow):
                           f"such as 1-5, 8, 12. This brain's sections are {min(numbers)}-{max(numbers)}.")
         sec_note = QLabel("")
         sec_note.setObjectName("hint")
+        ch_box = QWidget()
+        ch_row = QHBoxLayout(ch_box)
+        ch_row.setContentsMargins(0, 0, 0, 0)
+        chk_chan = {}
+        for ch in self.channels:                                # every channel, each in its color; all by default
+            c = QCheckBox(ch)
+            c.setChecked(True)
+            r_, g_, b_ = self.colours.get(ch, (255, 255, 255))
+            c.setStyleSheet(f"QCheckBox {{ color: rgb({r_}, {g_}, {b_}); }}")
+            c.setToolTip(f"Save {ch} in the pictures, in its color and brightness as set here.")
+            chk_chan[ch] = c
+            ch_row.addWidget(c)
+        ch_row.addStretch(1)
+        chk_names = QCheckBox("Write the regions' names")
+        chk_names.setChecked(self.settings.value("atlas/sections_names", True, type=bool))
+        chk_names.setToolTip("Each region's acronym on it, as the views write them, where the region is large\n"
+                             "enough to hold it (none if 'Show the atlas' is unticked).")
+        spn_names = QDoubleSpinBox()
+        spn_names.setRange(3.0, 60.0)
+        spn_names.setDecimals(0)
+        spn_names.setSingleStep(1.0)
+        spn_names.setValue(float(self.settings.value("atlas/sections_name_size", 10.0)))
+        spn_names.setToolTip("The names' text size, in pixels of a picture 1200 pixels high (a larger picture,\n"
+                             "such as a full-resolution one, writes them larger to match: they keep their size\n"
+                             "on the section). The caption is 14. Larger names fit in fewer regions.")
+        chk_names.toggled.connect(spn_names.setEnabled)
+        spn_names.setEnabled(chk_names.isChecked())
+        names_box = row(chk_names, QLabel("size"), spn_names, stretch_last=False)
         chk_cap = QCheckBox("Write the section's number, slide and position on it")
         chk_cap.setChecked(self.settings.value("atlas/sections_caption", True, type=bool))
         form.addRow("Sections", ed_sec)
         form.addRow("", sec_note)
+        form.addRow("Channels", ch_box)
+        form.addRow("", names_box)
         form.addRow("Resolution", cmb_res)
         form.addRow("Format", cmb_fmt)
         form.addRow("", chk_cap)
@@ -2612,7 +2690,7 @@ class BrainExplorer(QMainWindow):
         over = ("no atlas over them ('Show the atlas' is unticked)" if mode == "Off" else
                 f"the atlas drawn over each as now ({mode.lower()})")
         hint = QLabel(f"Each section as cut ({self.plane}): its original image with the channels "
-                      f"ticked, their colors and brightness, and {over}.")
+                      f"ticked above, in their colors and brightness as set, and {over}.")
         hint.setObjectName("hint")
         hint.setWordWrap(True)
         form.addRow(hint)
@@ -2622,7 +2700,14 @@ class BrainExplorer(QMainWindow):
         bb.rejected.connect(dlg.reject)
         form.addRow(bb)
 
+        def channels_changed(*_a) -> None:
+            sections_changed(ed_sec.text())
+
         def sections_changed(text: str) -> None:
+            if not any(c.isChecked() for c in chk_chan.values()):
+                sec_note.setText("Tick at least one channel.")
+                bb.button(QDialogButtonBox.Ok).setEnabled(False)
+                return
             try:
                 got = parse_sections(text, numbers)
             except ValueError as exc:
@@ -2635,6 +2720,8 @@ class BrainExplorer(QMainWindow):
             bb.button(QDialogButtonBox.Ok).setEnabled(True)
 
         ed_sec.textChanged.connect(sections_changed)
+        for c in chk_chan.values():
+            c.toggled.connect(channels_changed)
         sections_changed(ed_sec.text())
         if dlg.exec() != QDialog.Accepted:
             return
@@ -2646,6 +2733,9 @@ class BrainExplorer(QMainWindow):
         self.settings.setValue("atlas/sections_full", full)
         self.settings.setValue("atlas/sections_format", fmt)
         self.settings.setValue("atlas/sections_caption", caption)
+        self.settings.setValue("atlas/sections_names", chk_names.isChecked())
+        self.settings.setValue("atlas/sections_name_size", spn_names.value())
+        save_chans = [ch for ch in self.channels if chk_chan[ch].isChecked()]
         out = QFileDialog.getExistingDirectory(self, "Save the sections into",
                                                str(self.settings.value("atlas/view_dir", str(Path.home()))))
         if not out:
@@ -2653,8 +2743,9 @@ class BrainExplorer(QMainWindow):
         self.settings.setValue("atlas/view_dir", out)
         out = Path(out)
         safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in self.name)
-        look, chans, order, n_ax = (self._look(), tuple(self._visible()), [it for it in self._order if it.number in which],
+        look, chans, order, n_ax = (self._look(save_chans), tuple(save_chans), [it for it in self._order if it.number in which],
                                     A.normal_axis(self.plane))
+        look.update(names=chk_names.isChecked(), name_px=spn_names.value())
         state = {"done": 0, "k": 0, "files": [], "error": None, "cancel": False}
 
         def run():
