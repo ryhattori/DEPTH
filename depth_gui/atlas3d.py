@@ -1110,6 +1110,10 @@ class BrainExplorer(QMainWindow):
             self.cursor = mid.section.placement.centre.astype(float)
             self._native_k = len(self._order) // 2
         self.render_all()
+        # shown first as Auto brightness makes it (17 Dec 2026, user): its points from the slices just drawn,
+        # then drawn again with them, the 3-D view's texture once, with them
+        self._auto_ranges()
+        self.render_all()
         self._update_3d()
         for p in self.panels.values():
             QTimer.singleShot(0, p.view.fit)
@@ -1133,6 +1137,17 @@ class BrainExplorer(QMainWindow):
         percentiles), the sliders back to the middle - original sections shown with the same (_native_range)."""
         if self.volume is None:
             return
+        self._auto_ranges()
+        for ch in self.channels:
+            s = self.sld_ch[ch]
+            s.blockSignals(True)
+            s.setValue(50)
+            s.blockSignals(False)
+        self._changed(texture=True)
+
+    def _auto_ranges(self) -> None:
+        """Auto brightness's black and white points, from the slices drawn now (the sliders as they are); the
+        views to be drawn again with them."""
         for ch in self.channels:
             vals = [np.asarray(p.values[ch]).ravel() for p in self.panels.values()
                     if not getattr(p, "native", False) and ch in (p.values or {})]
@@ -1142,13 +1157,8 @@ class BrainExplorer(QMainWindow):
                 lo, hi = (float(x) for x in np.percentile(v[::max(1, v.size // 400_000)], [0.5, 99.5]))
                 if hi > lo:
                     self._ranges[ch] = (lo, hi)
-            s = self.sld_ch[ch]
-            s.blockSignals(True)
-            s.setValue(50)
-            s.blockSignals(False)
         for p in self.panels.values():
             p.look = None                      # drawn again, the new ranges in
-        self._changed(texture=True)
 
     # ================================================================ positive cells
 
@@ -1815,7 +1825,7 @@ class BrainExplorer(QMainWindow):
 
     def _names_soon(self, name: str) -> None:
         if self.chk_names.isChecked():
-            QTimer.singleShot(180, lambda: self._names(name))
+            QTimer.singleShot(180, self, lambda: self._names(name))   # dropped with the explorer (closed meanwhile)
 
     def _names(self, name: str) -> None:
         p = self.panels[name]
