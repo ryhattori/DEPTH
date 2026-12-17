@@ -36,7 +36,9 @@ def _git(*args):
 def fingerprint() -> str:
     """What the site is built from: every page, picture, script and style under docs/, and mkdocs.yml."""
     h = hashlib.sha256()
-    files = [REPO / "mkdocs.yml"] + sorted(p for p in DOCS.rglob("*") if p.is_file() and p.suffix != ".svg")
+    files = [REPO / "mkdocs.yml"] + sorted((p for p in DOCS.rglob("*") if p.is_file() and p.suffix != ".svg"),
+                                           key=lambda p: p.relative_to(REPO).as_posix())   # (one order on every system:
+    # sorted() of paths ignores case on Windows only, and docs/MANUAL.md moved - the stamp differed on Linux and macOS)
     for p in files:
         h.update(p.relative_to(REPO).as_posix().encode())
         data = p.read_bytes()

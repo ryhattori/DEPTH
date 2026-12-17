@@ -4627,7 +4627,10 @@ def _rigid_fit(a: np.ndarray, ak: np.ndarray, b: np.ndarray, bk: np.ndarray, tur
         yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
         x0, y0 = xx - cax, yy - cay
         c, si = math.cos(th), math.sin(th)
-        return scale * (si * x0 + c * y0) + cby + ty, scale * (c * x0 - si * y0) + cbx + tx
+        # float32, as the warm-up compiled rigid_overlap for: so they are with the installer's numpy and scipy, but
+        # newer ones gave float64 here and the first fit compiled it again (17 Dec 2026, the tests on Linux and macOS)
+        return ((scale * (si * x0 + c * y0) + cby + ty).astype(np.float32, copy=False),
+                (scale * (c * x0 - si * y0) + cbx + tx).astype(np.float32, copy=False))
     if ak.sum() < 50 or bk.sum() < 50:
         return -2.0, float(turn_deg), None
     kern = _kernels()

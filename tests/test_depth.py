@@ -205,9 +205,21 @@ else:
             return None
         return json.loads(out.read_text())
 
-    one, twop = cli("--workers", "1"), cli("--workers", "2")
-    check("a folder in two worker processes = in one, to the last bit; the device recorded",
-          one is not None and one == twop and one["depth"]["device"] == "cpu" and len(one["slices"]) == 8)
+    # At the same threads per process: on Apple chips the network's sums depend on how many threads share them, so
+    # one worker at 3 threads and two at 1 each differ there (17 Dec 2026, the tests on macOS); on x86 they do not.
+    one, twop = cli("--workers", "1", "--threads", "1"), cli("--workers", "2", "--threads", "1")
+    def differs(a, b, path=""):
+        """Where two JSON results first differ (the check's detail)."""
+        if isinstance(a, dict) and isinstance(b, dict):
+            return next((d for k in a if (d := differs(a[k], b.get(k), f"{path}.{k}"))), "" if a.keys() == b.keys() else f"{path}: keys")
+        if isinstance(a, list) and isinstance(b, list):
+            return next((d for i, (p, q) in enumerate(zip(a, b)) if (d := differs(p, q, f"{path}[{i}]"))),
+                        "" if len(a) == len(b) else f"{path}: lengths")
+        return "" if a == b else f"{path}: {a!r} / {b!r}"[:300]
+
+    check("a folder in two worker processes = in one (at the same threads each), to the last bit; the device recorded",
+          one is not None and one == twop and one["depth"]["device"] == "cpu" and len(one["slices"]) == 8,
+          "" if one is None or twop is None else differs(one, twop))
     try:
         import onnx
     except ImportError:

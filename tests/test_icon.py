@@ -38,7 +38,42 @@ spec = importlib.util.spec_from_file_location("make_icon", ROOT / "tools" / "mak
 make_icon = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(make_icon)
 fresh = make_icon.pack_ico({s: make_icon.render(assets / "depth.svg", s) for s in make_icon.SIZES})
-check("made from the mark as it is now (else: python tools/make_icon.py)", fresh == raw)
+
+
+def ico_pngs(data: bytes) -> dict:
+    """{size: PNG bytes} of an .ico of PNGs (as make_icon.pack_ico writes them)."""
+    n = struct.unpack("<H", data[4:6])[0]
+    out = {}
+    for i in range(n):
+        e = data[6 + 16 * i: 22 + 16 * i]
+        length, offset = struct.unpack("<II", e[8:16])
+        out[e[0] or 256] = data[offset:offset + length]
+    return out
+
+
+def same_pixels(a: bytes, b: bytes) -> tuple:
+    """(largest, mean) difference of two PNGs' RGBA values, or None if their sizes differ."""
+    import numpy as np
+    from PySide6.QtGui import QImage
+    ia, ib = (QImage.fromData(x).convertToFormat(QImage.Format_RGBA8888) for x in (a, b))
+    if ia.size() != ib.size():
+        return None
+    arr = [np.frombuffer(i.constBits(), np.uint8).reshape(i.height(), i.bytesPerLine())[:, :i.width() * 4].astype(int)
+           for i in (ia, ib)]
+    d = abs(arr[0] - arr[1])
+    return int(d.max()), float(d.mean())
+
+
+# The same bytes where the .ico was made (Windows) and on Linux; macOS draws the mark's edges a shade differently, so
+# there the same pixels, within a few levels at an edge, are what is asked (17 Dec 2026, the tests on macOS).
+if fresh == raw:
+    check("made from the mark as it is now (else: python tools/make_icon.py)", True)
+else:
+    old_png, new_png = ico_pngs(raw), ico_pngs(fresh)
+    diffs = {s: same_pixels(old_png[s], new_png[s]) for s in new_png if s in old_png}
+    check("made from the mark as it is now (else: python tools/make_icon.py), to a few levels at the edges",
+          sorted(old_png) == sorted(new_png) and all(d is not None and d[0] <= 48 and d[1] <= 1.0 for d in diffs.values()),
+          str(diffs))
 check("in the package's data", '"assets/*"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 check("the manual's header shows the same mark",
       (ROOT / "docs" / "assets" / "depth.svg").read_bytes().replace(b"\r\n", b"\n")
