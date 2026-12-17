@@ -1,4 +1,4 @@
-﻿# DEPTH's update window. depth_gui/updates.py (launch) copies this, with the program's icon, to a folder of its own and
+﻿# The update window of DEPTH and FathomScan. updates.py (launch) copies this, with the program's icon, to a folder of its own and
 # runs it once the program has been asked to close (powershell -File, no console window). It waits for the program to
 # close, runs the update's commands one after another - each a hidden process whose output goes to a file the window
 # reads, so the window never waits on it - and starts the program again. Windows Forms, not the program's own Qt,
@@ -19,7 +19,7 @@ $Log = $(if ($cfg.log) { [string]$cfg.log } else { Join-Path $here "update.log" 
 $steps = @($cfg.steps)
 "$(Get-Date -Format s)  Updating $name" | Set-Content -Path $Log -Encoding UTF8
 
-# ---- the window (DEPTH's dark look) ---------------------------------------------------------------------------------
+# ---- the window (the programs' dark look) -----------------------------------------------------------------------------
 $bg = [System.Drawing.Color]::FromArgb(13, 17, 23)
 $surface = [System.Drawing.Color]::FromArgb(22, 27, 34)
 $border = [System.Drawing.Color]::FromArgb(48, 54, 61)

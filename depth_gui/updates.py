@@ -381,9 +381,10 @@ def launch(commands: list, restart: list, name: str, wait_pid: Optional[int] = N
         assets = UPDATER_WINDOW.parent.parent
         script = folder / "update.ps1"
         script.write_text(UPDATER_WINDOW.read_text(encoding="utf-8-sig"), encoding="utf-8-sig")   # a BOM: PowerShell 5.1
-        for src, dst in (("depth.ico", "icon.ico"), ("depth-256.png", "icon.png")):
-            if (assets / src).is_file():
-                shutil.copyfile(assets / src, folder / dst)
+        for pattern, dst in (("*.ico", "icon.ico"), ("*-256.png", "icon.png")):   # this program's own icon
+            found = sorted(assets.glob(pattern))
+            if found:
+                shutil.copyfile(found[0], folder / dst)
         logs = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / name / "logs"
         logs.mkdir(parents=True, exist_ok=True)
         (folder / "spec.json").write_text(json.dumps({
