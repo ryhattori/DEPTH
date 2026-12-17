@@ -59,7 +59,7 @@ packages = ["depth_registration", "depth_gui"]
 [tool.setuptools.package-data]
 depth_registration = ["weights/*/*"]
 # the manual as a built website, which the window's Manual button opens (depth_gui/manual.py)
-depth_gui = ["assets/*", "site/**/*", "site/.sources"]
+depth_gui = ["assets/*", "assets/updater/*", "site/**/*", "site/.sources"]
 
 [tool.ruff]
 line-length = 160
