@@ -357,8 +357,8 @@ ps = ex.panels["sagittal"]
 h, w = ps.labels.shape
 before = ex.cursor.copy()
 ex._clicked("sagittal", w * 0.8, h * 0.3)
-check("a click in the sagittal view moves the crosshair there", abs(ex.cursor[0] - (vol.origin_um[0] + w * 0.8 * 50)) < 1
-      and abs(ex.cursor[1] - (vol.origin_um[1] + h * 0.3 * 50)) < 1 and ex.cursor[2] == before[2])
+check("a click in the sagittal view moves the crosshair there", abs(ex.cursor[0] - (ex.volume.origin_um[0] + w * 0.8 * 50)) < 1
+      and abs(ex.cursor[1] - (ex.volume.origin_um[1] + h * 0.3 * 50)) < 1 and ex.cursor[2] == before[2])
 k_now = ex._native_k
 check("and the coronal view follows to the nearest section", ex._order[k_now].section.placement.ap_um ==
       min(APS, key=lambda a: abs(a - ex.cursor[0])))

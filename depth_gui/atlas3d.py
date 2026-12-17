@@ -1060,10 +1060,11 @@ class BrainExplorer(QMainWindow):
                            "of the values it shows - the slice, or the mean or brightest along its axis - with\n"
                            "views.json saying what each is.")
         b_views.clicked.connect(self._save_views)
-        b_sections = QPushButton("Save all sections...")
-        b_sections.setToolTip("Every section of this brain as it was cut (its original image, as the original-section\n"
-                              "view draws it: these channels, colors and brightness, the atlas over it), an image\n"
-                              "each - at low resolution (quick) or the scan's full resolution (slow).")
+        b_sections = QPushButton("Save all sections with atlas overlay...")
+        b_sections.setToolTip("Every section of this brain as it was cut, an image each: its original image with the\n"
+                              "atlas drawn over it, as the original-section view draws it (these channels, colors and\n"
+                              "brightness; the atlas's outlines or regions - none if 'Show the atlas' is unticked) -\n"
+                              "at low resolution (quick) or the scan's full resolution (slow).")
         b_sections.clicked.connect(self._save_sections)
         self.cmb_save_scale = QComboBox()
         for k_ in (1, 2, 4, 8):
@@ -1129,7 +1130,7 @@ class BrainExplorer(QMainWindow):
             vol = _LAST_VOLUME.get(vkey) if vkey is not None else None
             if vol is None:                                     # nothing changed since the last: that brain again
                 vol = A.reconstruct(items, atlas, chans, voxel, fill, spacing, tissue, progress, lambda: bool(cancel),
-                                    even=even)
+                                    even=even, whole_atlas=True)
                 _LAST_VOLUME.clear()                            # one kept: a brain is hundreds of MB
                 if vkey is not None:
                     _LAST_VOLUME[vkey] = vol
@@ -2496,7 +2497,7 @@ class BrainExplorer(QMainWindow):
             return
         um = min(float(it.slide.um_per_px) for it in self._order)
         dlg = QDialog(self)
-        dlg.setWindowTitle("Save all sections")
+        dlg.setWindowTitle("Save all sections with atlas overlay")
         form = QFormLayout(dlg)
         cmb_res = QComboBox()
         cmb_res.addItem(f"Low: {NATIVE_UM:g} µm per pixel, as the view shows it (quick)", False)
@@ -2510,8 +2511,11 @@ class BrainExplorer(QMainWindow):
         form.addRow("Resolution", cmb_res)
         form.addRow("Format", cmb_fmt)
         form.addRow("", chk_cap)
-        hint = QLabel(f"{len(self._order)} sections, as cut ({self.plane}), with the channels ticked, their colors and "
-                      f"brightness, and the atlas drawn as now ({self._mode().lower()}); the outlines in their color.")
+        mode = self._mode()
+        over = ("no atlas over them ('Show the atlas' is unticked)" if mode == "Off" else
+                f"the atlas drawn over each as now ({mode.lower()})")
+        hint = QLabel(f"{len(self._order)} sections, each as cut ({self.plane}): its original image with the channels "
+                      f"ticked, their colors and brightness, and {over}.")
         hint.setObjectName("hint")
         hint.setWordWrap(True)
         form.addRow(hint)
@@ -2576,7 +2580,7 @@ class BrainExplorer(QMainWindow):
         prog.close()
         n = len(state["files"])
         if state["error"] is not None:
-            QMessageBox.warning(self, "Save all sections", f"{n} saved, then: {state['error']}")
+            QMessageBox.warning(self, "Save all sections with atlas overlay", f"{n} saved, then: {state['error']}")
         self.status.showMessage(f"{n} section{'s' if n != 1 else ''} saved in {out}"
                                 + (" (canceled)" if state["cancel"] else ""), 15000)
 

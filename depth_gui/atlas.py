@@ -13238,7 +13238,8 @@ BEYOND_ATLAS_UM = 3000.0          # reconstruct: how far past the atlas's box th
 def reconstruct(items: list, atlas: Atlas, channels: Sequence[str], voxel_um: float = 20.0,
                 fill: str = "nearest", spacing_um: float = 0.0, tissue_channel: Optional[str] = None,
                 progress: Optional[Callable[[int, int], None]] = None,
-                cancelled: Optional[Callable[[], bool]] = None, even: bool = False) -> Volume:
+                cancelled: Optional[Callable[[], bool]] = None, even: bool = False,
+                whole_atlas: bool = False) -> Volume:
     """Set a series' placed sections back into the atlas's space.
 
     Each voxel is filled from the section nearest to it - measured along that section's own normal, so
@@ -13249,7 +13250,9 @@ def reconstruct(items: list, atlas: Atlas, channels: Sequence[str], voxel_um: fl
     of the series, and a gap of more than two spacings (sections lost) is left partly empty.
     `spacing_um` 0 takes the spacing from the placements. `even`: each section's brightness evened out against
     its neighbors along the series (_even_brightness) - stains and exposures differ from section to section,
-    which the sagittal and horizontal views show as stripes."""
+    which the sagittal and horizontal views show as stripes. `whole_atlas`: the box the atlas's whole brain, not
+    only where the sections reach - its regions drawn all round them (17 Dec 2026, user: one section's brain was a
+    slab, its sagittal and horizontal views the atlas only within it); the grid coarser if memory is short."""
     use = [it for it in items if it.section.enabled and it.section.placement is not None]
     if not use:
         raise ValueError("no placed sections to rebuild the brain from")
@@ -13295,6 +13298,8 @@ def reconstruct(items: list, atlas: Atlas, channels: Sequence[str], voxel_um: fl
     lo, hi = np.maximum(lo, 0.0), np.minimum(hi, atlas.extent_um)
     lo[k] = max(min(g["kmin"] for g in geo), -BEYOND_ATLAS_UM)
     hi[k] = min(max(g["kmax"] for g in geo), atlas.extent_um[k] + BEYOND_ATLAS_UM)
+    if whole_atlas:
+        lo, hi = np.minimum(lo, 0.0), np.maximum(hi, np.asarray(atlas.extent_um, float))
     def size(v_):
         o_ = np.floor(lo / v_) * v_
         sh_ = tuple(int(x) for x in np.maximum(1, np.ceil((hi - o_) / v_)))
