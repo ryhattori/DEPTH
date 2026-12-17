@@ -737,6 +737,7 @@ class BrainExplorer(QMainWindow):
         self.sld_alpha.setToolTip("How opaque the atlas is drawn: its outlines, or its regions' colors.")
         self.sld_alpha.valueChanged.connect(lambda v: (st.setValue("atlas/3d_opacity", int(v)), self._changed()))
         self.chk_names = QCheckBox("Names over the regions")
+        self.chk_names.setChecked(True)                         # on from the start (17 Dec 2026, user)
         self.chk_names.toggled.connect(lambda _: self._changed())
         if self.cmb_atlas is not None:
             af.addRow("Atlas", self.cmb_atlas)
