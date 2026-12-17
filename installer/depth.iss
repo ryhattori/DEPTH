@@ -30,7 +30,12 @@ OutputBaseFilename=DEPTH-Setup-{#AppVersion}-{#Commit}
 SetupIconFile=..\depth_gui\assets\depth.ico
 UninstallDisplayIcon={app}\depth.ico
 UninstallDisplayName=DEPTH
-WizardStyle=modern
+; The programs' dark look (as the update and install windows), in any Windows theme: the windows' background, and
+; the mark beside the first and last pages and at the top of the others (installer/make_wizard_images.py)
+WizardStyle=modern dark
+WizardBackColor=#0d1117
+WizardImageFile=wizard\large-100.bmp,wizard\large-125.bmp,wizard\large-150.bmp,wizard\large-200.bmp
+WizardSmallImageFile=wizard\small-100.bmp,wizard\small-125.bmp,wizard\small-150.bmp,wizard\small-200.bmp
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=yes
@@ -48,6 +53,8 @@ Source: "{#Stage}\requirements.txt"; DestDir: "{app}\setup"; Flags: ignoreversio
 Source: "{#Stage}\install.json"; DestDir: "{app}\setup"; Flags: ignoreversion
 Source: "{#Stage}\*.whl"; DestDir: "{app}\setup"; Flags: ignoreversion
 Source: "install_env.ps1"; DestDir: "{app}\setup"; Flags: ignoreversion
+Source: "install_window.ps1"; DestDir: "{app}\setup"; Flags: ignoreversion
+Source: "..\depth_gui\assets\depth-256.png"; DestDir: "{app}\setup"; DestName: "icon.png"; Flags: ignoreversion
 Source: "..\depth_gui\assets\depth.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
@@ -83,22 +90,42 @@ begin
     Result := 0;
 end;
 
+{ The environment is built by install_env.ps1: shown by install_window.ps1 (the updater's look, no console), or, in a
+  silent install, run hidden. }
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
-  Params: String;
+  Script: String;
 begin
   if CurStep = ssPostInstall then
   begin
-    WizardForm.StatusLabel.Caption := 'Building DEPTH''s Python environment (downloads about 1 GB; a window shows the progress)...';
-    Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\setup\install_env.ps1') +
-              '" -App "' + ExpandConstant('{app}') + '"';
-    if not Exec('powershell.exe', Params, '', SW_SHOW, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+    WizardForm.StatusLabel.Caption := 'Building DEPTH''s Python environment (downloads about 1 GB)...';
+    if WizardSilent then
+      Script := 'install_env.ps1'
+    else
+      Script := 'install_window.ps1';
+    if not Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' +
+                ExpandConstant('{app}\setup\') + Script + '" -App "' + ExpandConstant('{app}') + '"',
+                '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
     begin
-      SuppressibleMsgBox('DEPTH''s Python environment could not be built (code ' + IntToStr(ResultCode) + ').' + #13#10 + #13#10 +
-             'Check the internet connection and run the installer again. The log is' + #13#10 +
-             ExpandConstant('{app}\setup\install.log'), mbError, MB_OK, IDOK);
       EnvFailed := True;
+      if WizardSilent then
+        SuppressibleMsgBox('DEPTH''s Python environment could not be built (code ' + IntToStr(ResultCode) + ').' + #13#10 + #13#10 +
+               'Check the internet connection and run the installer again. The log is' + #13#10 +
+               ExpandConstant('{app}\setup\install.log'), mbError, MB_OK, IDOK);
     end;
+  end;
+end;
+
+{ The last page says so when the environment was not built (the window has said why). }
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and EnvFailed then
+  begin
+    WizardForm.FinishedHeadingLabel.Caption := 'DEPTH is not installed yet';
+    WizardForm.FinishedLabel.Caption := 'Its Python environment could not be built, or the installation was stopped. ' +
+      'Check the internet connection and run the installer again.' + #13#10 + #13#10 + 'The log is ' +
+      ExpandConstant('{app}\setup\install.log');
+    WizardForm.RunList.Visible := False;
   end;
 end;
