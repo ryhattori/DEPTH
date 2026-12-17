@@ -219,7 +219,10 @@ else:
           one is not None and one == twop and one["depth"]["device"] == "cpu" and len(one["slices"]) == 8,
           "" if one is None or twop is None else
           differs(one, twop) + ("" if one == twop else "; one worker again: " + (differs(one, cli("--workers", "1") or {})
-                                                                                  or "the same as the first")))
+                                                                                  or "the same as the first")
+                                + "; one and two workers at one thread each: "
+                                + (differs(cli("--workers", "1", "--threads", "1") or {},
+                                           cli("--workers", "2", "--threads", "1") or {}) or "the same")))
     try:
         import onnx
     except ImportError:

@@ -35,7 +35,7 @@ def main() -> int:
             print("no such suite: " + ", ".join(sorted(missing)))
             return 2
     env = dict(os.environ, QT_QPA_PLATFORM=os.environ.get("QT_QPA_PLATFORM", "offscreen"),
-               PYTHONUNBUFFERED="1", PYTHONPATH=os.pathsep.join(filter(None, [str(HERE.parent),
+               PYTHONUNBUFFERED="1", PYTHONFAULTHANDLER="1", PYTHONPATH=os.pathsep.join(filter(None, [str(HERE.parent),
                                                                               os.environ.get("PYTHONPATH", "")])))
     logs = HERE.parent / "test-logs"
     logs.mkdir(exist_ok=True)
