@@ -20,6 +20,7 @@ import json
 import logging
 import math
 import os
+import re
 import tempfile
 import threading
 import time
@@ -37,7 +38,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QCompleter, QFileDialog, QFormLayout, QGraphicsItem, QGraphicsSimpleTextItem,
     QGridLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
     QProgressBar, QPushButton, QScrollArea, QToolButton,
-    QApplication, QDialog, QDialogButtonBox, QDoubleSpinBox, QSlider, QSplitter, QVBoxLayout, QWidget,
+    QApplication, QDialog, QDialogButtonBox, QDoubleSpinBox, QLineEdit, QSlider, QSplitter, QVBoxLayout, QWidget,
 )
 
 from . import atlas as A
@@ -336,6 +337,29 @@ def _paint_section(p: QPainter, w: int, h: int, img: QImage, lines, look: dict, 
     p.fillRect(QRectF(x1 - bar, y - 5 * d, bar, 5 * d), QColor(255, 255, 255))
     p.setPen(QColor(255, 255, 255))
     p.drawText(QPointF(x1 - p.fontMetrics().horizontalAdvance(text), y - 9 * d), text)
+
+
+def parse_sections(text: str, numbers) -> list:
+    """The section numbers `text` names among `numbers`, in their order: "" or "all" is every one; otherwise numbers
+    and ranges, "1-5, 8 12". Raises ValueError, naming what it could not read or what is not among them."""
+    have = list(numbers)
+    text = text.strip()
+    if not text or text.lower() == "all":
+        return have
+    want = set()
+    for part in re.split(r"[,;\s]+", text):
+        if not part:
+            continue
+        m = re.fullmatch(r"(\d+)\s*[-\u2013]\s*(\d+)|(\d+)", part)
+        if m is None:
+            raise ValueError(f"'{part}' is not a section number or a range such as 3-7")
+        a, b = (int(m.group(1)), int(m.group(2))) if m.group(3) is None else (int(m.group(3)),) * 2
+        want.update(range(min(a, b), max(a, b) + 1))
+    got = [n for n in have if n in want]
+    if not got:
+        span = f"{min(have)}" if min(have) == max(have) else f"{min(have)}-{max(have)}"
+        raise ValueError(f"none of the sections named is in this brain (its section{'s are' if len(have) > 1 else ' is'} {span})")
+    return got
 
 
 def section_picture(st: dict, look: dict, full: bool, caption: str = "", state: Optional[dict] = None) -> Optional[QImage]:
@@ -1874,8 +1898,16 @@ class BrainExplorer(QMainWindow):
             # one (2026-10-15); let go on one, 0.3-0.65 s off an SSD and seconds off a hard disk or short of
             # memory, the window still each time (7 Dec 2026).
             self._native_later(self._native_k)
-            self._render_volume(self.plane, keep_slider=True)
             it = self._order[self._native_k]
+            if p.native and self._nat is not None and self._nat["item"] is it:
+                # The same section, other channels ticked: its picture stays until they are read, as zoomed. The
+                # rebuilt slice in between, another size, re-fitted the view - twice (17 Dec 2026).
+                x, y = self._atlas_to_native(self.cursor)
+                p.view.set_cross(x, y)
+                p.set_title(f"{self.plane.capitalize()}    section {it.number} (slide {it.slide_index})    "
+                            "the channels ticked are being read")
+                return
+            self._render_volume(self.plane, keep_slider=True)
             p.set_title(f"{self.plane.capitalize()}    section {it.number} (slide {it.slide_index})    "
                         "rebuilt - the original is being read")
             return
@@ -2530,27 +2562,43 @@ class BrainExplorer(QMainWindow):
         """Every section of this brain as an image (section_picture), into a folder: low or full resolution."""
         if self.volume is None or not self._order:
             return
-        um = min(float(it.slide.um_per_px) for it in self._order)
+        def span(vals):                                         # "0.64" or "0.32-0.64", from the loaded scans
+            lo, hi = min(vals), max(vals)
+            return f"{lo:.3g}" if abs(hi - lo) < 1e-6 * hi else f"{lo:.3g}-{hi:.3g}"
+        scans = [float(it.slide.um_per_px) for it in self._order]
+        views = [u * max(1, int(round(NATIVE_UM / u))) for u in scans]     # the view's pixels (section_image's step)
         dlg = QDialog(self)
         dlg.setWindowTitle("Save all sections with atlas overlay")
         form = QFormLayout(dlg)
         cmb_res = QComboBox()
-        cmb_res.addItem(f"Low: {NATIVE_UM:g} µm per pixel, as the view shows it (quick)", False)
-        cmb_res.addItem(f"Full: the scan's own pixels, {um:.2g} µm (slow: about a minute a section)", True)
+        cmb_res.addItem(f"Low: the view's {span(views)} µm pixels, drawn 4× larger (quick)", False)
+        cmb_res.addItem(f"Full: the scans' own {span(scans)} µm pixels (slow)", True)
+        cmb_res.setToolTip("The sizes are those of the images loaded: the view reads every scan at about "
+                           f"{NATIVE_UM:g} µm\n(a whole number of the scan's pixels), and Full at the scan's own pixels.")
         cmb_res.setCurrentIndex(1 if self.settings.value("atlas/sections_full", False, type=bool) else 0)
         cmb_fmt = QComboBox()
         cmb_fmt.addItems(["PNG", "TIFF", "PDF (atlas, text and scale bar as vectors)", "SVG (atlas, text and scale bar as vectors)"])
         fmt0 = str(self.settings.value("atlas/sections_format", "PNG"))
         cmb_fmt.setCurrentIndex(max(0, next((i for i in range(cmb_fmt.count()) if cmb_fmt.itemText(i).startswith(fmt0)), 0)))
+        numbers = [it.number for it in self._order]
+        ed_sec = QLineEdit(str(self.settings.value("atlas/sections_which", "") or ""))
+        ed_sec.setPlaceholderText("All sections" if len(numbers) > 1 else "The one section")
+        ed_sec.setClearButtonEnabled(True)
+        ed_sec.setToolTip("Which sections to save, by their numbers: empty for all of them, or numbers and ranges\n"
+                          f"such as 1-5, 8, 12. This brain's sections are {min(numbers)}-{max(numbers)}.")
+        sec_note = QLabel("")
+        sec_note.setObjectName("hint")
         chk_cap = QCheckBox("Write the section's number, slide and position on it")
         chk_cap.setChecked(self.settings.value("atlas/sections_caption", True, type=bool))
+        form.addRow("Sections", ed_sec)
+        form.addRow("", sec_note)
         form.addRow("Resolution", cmb_res)
         form.addRow("Format", cmb_fmt)
         form.addRow("", chk_cap)
         mode = self._mode()
         over = ("no atlas over them ('Show the atlas' is unticked)" if mode == "Off" else
                 f"the atlas drawn over each as now ({mode.lower()})")
-        hint = QLabel(f"{len(self._order)} sections, each as cut ({self.plane}): its original image with the channels "
+        hint = QLabel(f"Each section as cut ({self.plane}): its original image with the channels "
                       f"ticked, their colors and brightness, and {over}.")
         hint.setObjectName("hint")
         hint.setWordWrap(True)
@@ -2560,8 +2608,25 @@ class BrainExplorer(QMainWindow):
         bb.accepted.connect(dlg.accept)
         bb.rejected.connect(dlg.reject)
         form.addRow(bb)
+
+        def sections_changed(text: str) -> None:
+            try:
+                got = parse_sections(text, numbers)
+            except ValueError as exc:
+                sec_note.setText(str(exc)[:1].upper() + str(exc)[1:] + ".")
+                bb.button(QDialogButtonBox.Ok).setEnabled(False)
+                return
+            sec_note.setText(("The one section." if len(got) == 1 else f"All {len(got)} sections.") if len(got) == len(numbers) else
+                             f"{len(got)} of the {len(numbers)} sections: {', '.join(map(str, got[:12]))}"
+                             + (" ..." if len(got) > 12 else "") + ".")
+            bb.button(QDialogButtonBox.Ok).setEnabled(True)
+
+        ed_sec.textChanged.connect(sections_changed)
+        sections_changed(ed_sec.text())
         if dlg.exec() != QDialog.Accepted:
             return
+        which = set(parse_sections(ed_sec.text(), numbers))
+        self.settings.setValue("atlas/sections_which", ed_sec.text().strip())
         fmt = cmb_fmt.currentText().split()[0]
         full, ext = bool(cmb_res.currentData()), {"TIFF": "tif"}.get(fmt, fmt.lower())
         caption = chk_cap.isChecked()
@@ -2575,7 +2640,8 @@ class BrainExplorer(QMainWindow):
         self.settings.setValue("atlas/view_dir", out)
         out = Path(out)
         safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in self.name)
-        look, chans, order, n_ax = self._look(), tuple(self._visible()), list(self._order), A.normal_axis(self.plane)
+        look, chans, order, n_ax = (self._look(), tuple(self._visible()), [it for it in self._order if it.number in which],
+                                    A.normal_axis(self.plane))
         state = {"done": 0, "k": 0, "files": [], "error": None, "cancel": False}
 
         def run():
