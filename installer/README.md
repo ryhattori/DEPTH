@@ -38,6 +38,8 @@ same command builds FathomScan's installer, taking DEPTH from a checkout beside 
 | `build_installer.py` | exports the committed code, stamps it with its commit, builds the wheels, pins the packages, runs Inno Setup |
 | `constraints.txt` | the package versions the programs are tested with; the build holds the pins to them |
 | `depth.iss` / `fathomscan.iss` | the Inno Setup script: files, shortcuts, uninstall, running `install_env.ps1` |
+| `install_window.ps1` | the window shown while the environment is built (the update window's look): steps, how much has been downloaded, the output on request, Stop |
+| `make_wizard_images.py` | draws `wizard/*.bmp`, the mark beside and above the setup wizard's pages (dark, as the windows) |
 | `install_env.ps1` | runs on the user's PC: Python, the environment, the packages, a check; log in `setup\install.log` |
 
 `build_installer.py`, `constraints.txt` and `install_env.ps1` are the same in both repositories.

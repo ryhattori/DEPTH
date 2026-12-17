@@ -18,7 +18,7 @@ $cfg = Get-Content -Raw (Join-Path $setup "install.json") | ConvertFrom-Json
 $name = [string]$cfg.name
 $Log = Join-Path $setup "install.log"
 # About how much the packages take once unpacked (MB): the bar's measure while they download and are copied in
-$expectMB = $(if ($cfg.unpacked_mb) { [double]$cfg.unpacked_mb } else { 2000.0 })
+$expectMB = $(if ($cfg.unpacked_mb) { [double]$cfg.unpacked_mb } else { 1500.0 })
 $cache = Join-Path $env:TEMP "$($name.ToLower())-uv-cache"                  # (install_env.ps1's UV_CACHE_DIR)
 $sitePackages = Join-Path $App "env\Lib\site-packages"
 
@@ -169,7 +169,7 @@ $plan = @(
     @{ Key = "^Parallel loops";    Share = 0.02; Say = "Checking the parallel loops" }
 )
 if (-not $PySpin) { $plan = @($plan | Where-Object { $_.Key -ne "^PySpin" }) }
-$total = ($plan | Measure-Object -Property Share -Sum).Sum
+$total = 0.0; foreach ($s_ in $plan) { $total += $s_.Share }
 
 $state = @{ Proc = $null; Out = (Join-Path $setup "install_window.out.txt"); Err = (Join-Path $setup "install_window.err.txt")
             Pos = @{}; Step = -1; Done = 0.0; Snap = 0; Code = 1; Over = $false; Tick = 0; Size = 0 }

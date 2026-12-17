@@ -22,6 +22,7 @@ AppPublisher=Hattori Lab, University of Florida
 AppPublisherURL=https://github.com/ryhattori/DEPTH
 DefaultDirName={localappdata}\Programs\DEPTH
 DisableProgramGroupPage=yes
+DisableWelcomePage=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
