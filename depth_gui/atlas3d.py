@@ -249,12 +249,48 @@ def _full_rgb(st: dict, region: tuple, step: int, look: dict, state: dict) -> Op
     return _qimage(np.ascontiguousarray(rgb)), lines
 
 
-def section_picture(st: dict, look: dict, full: bool, caption: str = "", state: Optional[dict] = None) -> Optional[QImage]:
-    """A whole original section as its view draws it - its channels, the atlas over it, the outlines as lines - with
-    `caption` on it and a scale bar: at the scan's own pixels (`full`), or at the view's (NATIVE_UM) drawn 4 times
-    larger, its lines smooth. None if canceled. Safe on any thread."""
-    from .widgets import outline_path, scale_bar_length          # noqa: PLC0415
-    state = {} if state is None else state
+def save_section(path, st: dict, look: dict, full: bool, caption: str = "", state: Optional[dict] = None) -> Optional[bool]:
+    """section_picture into `path` - PNG or TIFF, or a PDF or SVG: the section's picture embedded with its own pixels,
+    the atlas's outlines, the caption and the scale bar as lines and text. None if canceled, else whether written."""
+    path = str(path)
+    ext = path.rsplit(".", 1)[-1].lower()
+    if ext not in ("pdf", "svg"):
+        img = section_picture(st, look, full, caption, state)
+        return None if img is None else img.save(path, None, 85 if (full and ext == "png") else -1)
+    got = _section_layers(st, look, full, {} if state is None else state)
+    if got is None:
+        return None
+    img, lines, u, um_px = got
+    w, h = img.width() * u, img.height() * u
+    if ext == "svg":
+        from PySide6.QtCore import QRect, QSize                     # noqa: PLC0415
+        from PySide6.QtSvg import QSvgGenerator                     # noqa: PLC0415
+        dev = QSvgGenerator()
+        dev.setFileName(path)
+        dev.setSize(QSize(w, h))
+        dev.setViewBox(QRect(0, 0, w, h))
+        dev.setResolution(96)
+    else:
+        from PySide6.QtCore import QMarginsF, QSizeF               # noqa: PLC0415
+        from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter  # noqa: PLC0415
+        dev = QPdfWriter(path)
+        dpi = max(96, int(math.ceil(max(w, h) * 72.0 / 14400.0)))  # a page at most 200 inches (PDF readers' limit)
+        dev.setResolution(dpi)
+        dev.setPageLayout(QPageLayout(QPageSize(QSizeF(w * 72.0 / dpi, h * 72.0 / dpi), QPageSize.Point),
+                                      QPageLayout.Portrait, QMarginsF(0, 0, 0, 0)))
+    p = QPainter()
+    if not p.begin(dev):
+        return False
+    try:
+        _paint_section(p, w, h, img, lines, look, caption, um_px)
+    finally:
+        p.end()
+    return True
+
+
+def _section_layers(st: dict, look: dict, full: bool, state: dict) -> Optional[tuple]:
+    """(the section's picture, the labels its outlines are drawn from or None, how many times larger it is drawn, the
+    micrometers per pixel drawn): section_picture's and save_section's. None if canceled."""
     um = st["item"].slide.um_per_px
     if full:
         step = max(1, int(round(st["upx"] / um)))
@@ -262,44 +298,60 @@ def section_picture(st: dict, look: dict, full: bool, caption: str = "", state: 
         if got is None:
             return None
         img, lines = got
-        u, um_px = 1, um
-    else:
-        chans = look["chans"]
-        labels = st["labels"]
-        rgb = composite_rgb8([st["imgs"][ch] for ch in chans], look["colours"], look["ranges"](st), labels,
-                             look["at"], look["rmode"], look["alpha"], look["sel"], None, labels.shape)
-        lines = labels if look["mode"] == "Outlines" else None
-        if st["flip"]:
-            rgb = rgb[:, ::-1]
-            lines = None if lines is None else lines[:, ::-1]
-        img = _qimage(np.ascontiguousarray(rgb))
-        u, um_px = 4, st["upx"] / 4.0
+        return img, lines, 1, um
+    chans = look["chans"]
+    labels = st["labels"]
+    rgb = composite_rgb8([st["imgs"][ch] for ch in chans], look["colours"], look["ranges"](st), labels,
+                         look["at"], look["rmode"], look["alpha"], look["sel"], None, labels.shape)
+    lines = labels if look["mode"] == "Outlines" else None
+    if st["flip"]:
+        rgb = rgb[:, ::-1]
+        lines = None if lines is None else lines[:, ::-1]
+    return _qimage(np.ascontiguousarray(rgb)), lines, 4, st["upx"] / 4.0
+
+
+def _paint_section(p: QPainter, w: int, h: int, img: QImage, lines, look: dict, caption: str, um_px: float) -> None:
+    """The section's picture over w x h, the outlines, caption and scale bar over it (lines and text sized to it)."""
+    from .widgets import outline_path, scale_bar_length          # noqa: PLC0415
+    p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+    p.drawImage(QRectF(0, 0, w, h), img)
+    p.setRenderHint(QPainter.Antialiasing, True)
+    d = max(1.0, min(w, h) / 1200.0)                         # lines and text for the picture's size
+    if lines is not None:
+        r, g, b = (int(v) for v in AW.LINE_RGB)
+        pen = QPen(QColor(r, g, b, int(round(255 * look["alpha"]))))
+        pen.setWidthF(max(1.0, AW.LINE_WIDTH * 2 * d))
+        p.setPen(pen)
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(outline_path(lines, w / lines.shape[1], h / lines.shape[0]))
+    f = QFont()
+    f.setPixelSize(int(round(14 * d)))
+    p.setFont(f)
+    if caption:
+        p.setPen(QColor(255, 255, 255))
+        p.drawText(QPointF(10 * d, 24 * d), caption)
+    length_um, text, _bar = scale_bar_length(um_px, target_px=w / 6.0, min_px=w / 12.0)   # a sixth of its width
+    bar = length_um / um_px
+    x1, y = w - 16 * d, h - 16 * d
+    p.fillRect(QRectF(x1 - bar, y - 5 * d, bar, 5 * d), QColor(255, 255, 255))
+    p.setPen(QColor(255, 255, 255))
+    p.drawText(QPointF(x1 - p.fontMetrics().horizontalAdvance(text), y - 9 * d), text)
+
+
+def section_picture(st: dict, look: dict, full: bool, caption: str = "", state: Optional[dict] = None) -> Optional[QImage]:
+    """A whole original section as its view draws it - its channels, the atlas over it, the outlines as lines - with
+    `caption` on it and a scale bar: at the scan's own pixels (`full`), or at the view's (NATIVE_UM) drawn 4 times
+    larger, its lines smooth. None if canceled. Safe on any thread."""
+    state = {} if state is None else state
+    got = _section_layers(st, look, full, state)
+    if got is None:
+        return None
+    img, lines, u, um_px = got
     w, h = img.width() * u, img.height() * u
     out = QImage(w, h, QImage.Format_RGB888)
     p = QPainter(out)
     try:
-        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
-        p.drawImage(QRectF(0, 0, w, h), img)
-        p.setRenderHint(QPainter.Antialiasing, True)
-        d = max(1.0, min(w, h) / 1200.0)                     # lines and text for the picture's size
-        if lines is not None:
-            r, g, b = (int(v) for v in AW.LINE_RGB)
-            pen = QPen(QColor(r, g, b, int(round(255 * look["alpha"]))))
-            pen.setWidthF(max(1.0, AW.LINE_WIDTH * 2 * d))
-            p.setPen(pen)
-            p.drawPath(outline_path(lines, w / lines.shape[1], h / lines.shape[0]))
-        f = QFont()
-        f.setPixelSize(int(round(14 * d)))
-        p.setFont(f)
-        if caption:
-            p.setPen(QColor(255, 255, 255))
-            p.drawText(QPointF(10 * d, 24 * d), caption)
-        length_um, text, bar = scale_bar_length(um_px, target_px=w / 6.0, min_px=w / 12.0)   # a sixth of its width
-        bar = length_um / um_px
-        x1, y = w - 16 * d, h - 16 * d
-        p.fillRect(QRectF(x1 - bar, y - 5 * d, bar, 5 * d), QColor(255, 255, 255))
-        p.setPen(QColor(255, 255, 255))
-        p.drawText(QPointF(x1 - p.fontMetrics().horizontalAdvance(text), y - 9 * d), text)
+        _paint_section(p, w, h, img, lines, look, caption, um_px)
     finally:
         p.end()
     dpm = int(round(1e6 / um_px))                               # its pixel size, for programs that read it
@@ -1055,11 +1107,6 @@ class BrainExplorer(QMainWindow):
         b_nap.clicked.connect(self._open_napari)
         b_nap_py = QPushButton("napari's Python...")
         b_nap_py.clicked.connect(self._choose_napari)
-        b_views = QPushButton("Save the views...")
-        b_views.setToolTip("All four views as they are shown (PNG), and each slice view's channels as 32-bit TIFFs\n"
-                           "of the values it shows - the slice, or the mean or brightest along its axis - with\n"
-                           "views.json saying what each is.")
-        b_views.clicked.connect(self._save_views)
         b_sections = QPushButton("Save all sections with atlas overlay...")
         b_sections.setToolTip("Every section of this brain as it was cut, an image each: its original image with the\n"
                               "atlas drawn over it, as the original-section view draws it (these channels, colors and\n"
@@ -1071,7 +1118,7 @@ class BrainExplorer(QMainWindow):
             self.cmb_save_scale.addItem(f"{k_}× the view on screen" if k_ > 1 else "as on screen", float(k_))
         self.cmb_save_scale.setCurrentIndex(max(0, self.cmb_save_scale.findData(
             float(self.settings.value("atlas/view_scale", 4.0)))))
-        self.cmb_save_scale.setToolTip("How large the views' Save... and 'Save the views...' draw them: the view drawn\n"
+        self.cmb_save_scale.setToolTip("How large the views' 'Save view...' draws them: the view drawn\n"
                                        "again that many times larger - its lines, names and scale bar with it - from\n"
                                        "the picture's own pixels (the rebuilt brain's grid; an original section as\n"
                                        "fine as it is zoomed), and the 3D view drawn again at that size. An original\n"
@@ -1080,7 +1127,6 @@ class BrainExplorer(QMainWindow):
             lambda _i: self.settings.setValue("atlas/view_scale", self.cmb_save_scale.currentData()))
         xl.addWidget(b_save)
         xl.addWidget(row(QLabel("Image size"), self.cmb_save_scale, stretch_last=True))
-        xl.addWidget(b_views)
         xl.addWidget(b_sections)
         xl.addWidget(row(b_nap, b_nap_py, stretch_last=False))
         rl.addStretch(1)
@@ -2480,17 +2526,6 @@ class BrainExplorer(QMainWindow):
         files.append(path)
         return files
 
-    def _save_views(self) -> None:
-        if self.volume is None:
-            return
-        start = str(self.settings.value("atlas/view_dir", str(Path.home())))
-        out = QFileDialog.getExistingDirectory(self, "Save the views into", start)
-        if not out:
-            return
-        self.settings.setValue("atlas/view_dir", out)
-        files = self.save_views(Path(out))
-        self.status.showMessage(f"{len(files)} files written to {out}", 15000)
-
     def _save_sections(self) -> None:
         """Every section of this brain as an image (section_picture), into a folder: low or full resolution."""
         if self.volume is None or not self._order:
@@ -2504,8 +2539,9 @@ class BrainExplorer(QMainWindow):
         cmb_res.addItem(f"Full: the scan's own pixels, {um:.2g} µm (slow: about a minute a section)", True)
         cmb_res.setCurrentIndex(1 if self.settings.value("atlas/sections_full", False, type=bool) else 0)
         cmb_fmt = QComboBox()
-        cmb_fmt.addItems(["PNG", "TIFF"])
-        cmb_fmt.setCurrentText(str(self.settings.value("atlas/sections_format", "PNG")))
+        cmb_fmt.addItems(["PNG", "TIFF", "PDF (atlas, text and scale bar as vectors)", "SVG (atlas, text and scale bar as vectors)"])
+        fmt0 = str(self.settings.value("atlas/sections_format", "PNG"))
+        cmb_fmt.setCurrentIndex(max(0, next((i for i in range(cmb_fmt.count()) if cmb_fmt.itemText(i).startswith(fmt0)), 0)))
         chk_cap = QCheckBox("Write the section's number, slide and position on it")
         chk_cap.setChecked(self.settings.value("atlas/sections_caption", True, type=bool))
         form.addRow("Resolution", cmb_res)
@@ -2526,10 +2562,11 @@ class BrainExplorer(QMainWindow):
         form.addRow(bb)
         if dlg.exec() != QDialog.Accepted:
             return
-        full, ext = bool(cmb_res.currentData()), "tif" if cmb_fmt.currentText() == "TIFF" else "png"
+        fmt = cmb_fmt.currentText().split()[0]
+        full, ext = bool(cmb_res.currentData()), {"TIFF": "tif"}.get(fmt, fmt.lower())
         caption = chk_cap.isChecked()
         self.settings.setValue("atlas/sections_full", full)
-        self.settings.setValue("atlas/sections_format", cmb_fmt.currentText())
+        self.settings.setValue("atlas/sections_format", fmt)
         self.settings.setValue("atlas/sections_caption", caption)
         out = QFileDialog.getExistingDirectory(self, "Save the sections into",
                                                str(self.settings.value("atlas/view_dir", str(Path.home()))))
@@ -2551,11 +2588,11 @@ class BrainExplorer(QMainWindow):
                     c = it.section.placement.centre[n_ax] / 1000.0
                     text = (f"section {it.number}   slide {it.slide_index}   {AXIS_NAMES[n_ax]} {c:.2f} mm   "
                             f"{self.atlas.name}") if caption else ""
-                    img = section_picture(st, look, full, text, state)
-                    if img is None:
-                        return
                     path = out / f"{safe}_section{it.number:03d}_{AXIS_NAMES[n_ax]}{c:.2f}mm{'_full' if full else ''}.{ext}"
-                    if not img.save(str(path), None, 85 if (full and ext == "png") else -1):
+                    ok = save_section(path, st, look, full, text, state)
+                    if ok is None:
+                        return
+                    if not ok:
                         raise OSError(f"could not write {path}")
                     state["files"].append(path)
             except Exception as exc:                            # noqa: BLE001 - told below
