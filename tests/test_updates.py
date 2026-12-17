@@ -71,6 +71,9 @@ print("\n== the helper that runs the update ==")
 mark = tmp / "restarted.txt"
 restart = [sys.executable, "-c", f"open(r'{mark}', 'w').write('up')"]
 waited = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1.5)"])
+# Its end collected as the program's parent does (a desktop or a shell): on Linux and macOS a process ended and not
+# collected stays in the table, and the helper waited for it its full 10 minutes (17 Dec 2026, the tests there).
+threading.Thread(target=waited.wait, daemon=True).start()
 script = tmp / "update.py"
 script.write_text(updates.helper_script(cmds, restart, "Demo", waited.pid), encoding="utf-8")
 r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)

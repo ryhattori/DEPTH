@@ -353,7 +353,30 @@ for plane, step_ in (("coronal", 200.0), ("sagittal", 300.0), ("horizontal", 300
 A._BANKS.clear()
 views_ = [A.atlas_view(it, atlas, ["385", "473"], A.FACE_UM, "385") for it in items]
 fast, plain = both(lambda: [A.view_sides(v) for v in views_])
-check("each section's own mirror line, and its sides' differences", alike(fast, plain) and all(v is not None for v in fast))
+
+
+def unlike(x, y, path="") -> str:
+    """Where alike(x, y) first fails, and by how much (for the checks' details)."""
+    if isinstance(x, (list, tuple)):
+        if not isinstance(y, (list, tuple)) or len(x) != len(y):
+            return f"{path}: lengths {len(x)} / {len(y) if isinstance(y, (list, tuple)) else type(y).__name__}"
+        return next((u for i, (p, q) in enumerate(zip(x, y)) if (u := unlike(p, q, f"{path}[{i}]"))), "")
+    if isinstance(x, dict):
+        return next((u for k in x if (u := unlike(x[k], y.get(k) if isinstance(y, dict) else None, f"{path}[{k!r}]"))), "")
+    if isinstance(x, np.ndarray):
+        if not isinstance(y, np.ndarray) or x.shape != y.shape or x.dtype != y.dtype:
+            return f"{path}: {x.dtype}{x.shape} / {getattr(y, 'dtype', type(y).__name__)}{getattr(y, 'shape', '')}"
+        if not same(x, y):
+            d = np.abs(x.astype(float) - y.astype(float))
+            d = d[np.isfinite(d)]
+            return (f"{path}: {int((x != y).sum())} of {x.size} values differ, at most {d.max() if d.size else 'nan'} "
+                    f"(largest value {float(np.nanmax(np.abs(x))) if x.size else 0:.3g})")
+        return "" if alike(x, y) else f"{path}: memory layout"
+    return "" if alike(x, y) else f"{path}: {x!r} / {y!r}"
+
+
+check("each section's own mirror line, and its sides' differences", alike(fast, plain) and all(v is not None for v in fast),
+      unlike(fast, plain))
 fast, plain = both(lambda: [A._rigid_fit(views_[i][0]["385"], views_[i][1], views_[i + 1][0]["473"], views_[i + 1][1],
                                          d_, 1.0 + 0.1 * i, refine=r_)
                             for i in range(len(views_) - 1) for d_ in (0.0, 90.0, 200.0) for r_ in (False, True)])
@@ -481,7 +504,8 @@ check("thin-plate splines evaluated by the loop: scipy's values, to 1e-6 um", ok
 after = {n: len(getattr(K, n).signatures) for n in before}
 called_here = {"interp0", "interp1", "_mirror_index"}       # the interpolation checked straight from Python above
 new = {n: after[n] - before[n] for n in before if after[n] > before[n] and n not in called_here}
-check("nothing compiled on first use: the warm-up had every kind of array", not new, str(new))
+check("nothing compiled on first use: the warm-up had every kind of array", not new,
+      str({n: [str(s) for s in getattr(K, n).signatures[before[n]:]] for n in new}))
 
 print()
 if FAILURES:
