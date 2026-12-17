@@ -281,6 +281,7 @@ QPushButton#updatesButton {{
 QPushButton#updatesButton:hover {{ background: {ACCENT}; border-color: {ACCENT}; color: #0d1117; }}
 QPushButton#updatesButton[news="true"] {{ font-weight: bold; border-color: {ACCENT}; color: {ACCENT}; }}
 QPushButton#updatesButton[news="true"]:hover {{ color: #0d1117; }}
+QDialogButtonBox QPushButton#updatesButton {{ padding: 6px 12px; margin: 0px; border-radius: 5px; }}
 QMenu {{ background: {INPUT_BG}; border: 1px solid {BORDER_HI}; color: {TEXT}; }}
 QMenu::item:selected {{ background: {ACCENT}; color: #0d1117; }}
 QToolTip {{

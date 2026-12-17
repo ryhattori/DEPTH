@@ -33,6 +33,41 @@ from .widgets import ProgressDialog, row
 
 KEY, KIND, PX, SCENE, INFO, FILES = (Qt.UserRole + i for i in range(6))
 IMAGES = ("image", "channels")      # the kinds of line made a slide here (a scan's area is one already)
+UPDATE_STATES = None                # the last update check's answer in this run (the window's Updates starts from it)
+UPDATING = False                    # an update started from here: the program is closing for it
+_CHECKS: list = []                  # update checks of pickers gone while they ran (end_without_window waits)
+
+
+def _remember_update_states(states) -> None:
+    global UPDATE_STATES
+    UPDATE_STATES = list(states)
+
+
+def running_check():
+    """A picker's update check still running (its QThread), or None."""
+    for t in _CHECKS:
+        try:
+            if t.isRunning():
+                return t
+        except RuntimeError:                                    # its Qt object already gone: it had finished
+            pass
+    return None
+
+
+def end_without_window(code: int = 0) -> int:
+    """The program ending before its window was made (the picker canceled, or updating): `code`, or - a picker's
+    update check still running after 2 s (git and GitHub can take a minute) - the process ended at once, as Python
+    ending with a QThread still running would crash on the way out. There is nothing to save yet."""
+    import logging                                              # noqa: PLC0415
+    import os                                                   # noqa: PLC0415
+    for t in list(_CHECKS):
+        try:
+            if t.isRunning() and not t.wait(2000):
+                logging.shutdown()
+                os._exit(code)
+        except RuntimeError:                                    # its Qt object already gone: it had finished
+            pass
+    return code
 
 
 def natural_key(path) -> list:
@@ -154,9 +189,19 @@ class SlidePicker(QDialog):
         lay.addWidget(self.box)
 
         self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        # Updates beside Manual, as in the window, when this is DEPTH itself (a host program, FathomScan, has its own)
+        self.b_updates = None
+        if AW.SETTINGS_APP[1] == "DEPTH":
+            from .updatesdialog import UpdatesButton             # noqa: PLC0415
+            self.b_updates = UpdatesButton(["DEPTH"], AW._settings, parent=self)
+            self.buttons.addButton(self.b_updates, QDialogButtonBox.HelpRole)
+            self.b_updates.checked.connect(_remember_update_states)
+            self.b_updates.install = self._install_update      # (its window calls the button's install)
+            if UPDATE_STATES is not None:                       # checked already (this run): shown as found
+                self.b_updates.set_states(UPDATE_STATES)       # (else pick_slides starts the daily check)
         b_help = self.buttons.addButton("Manual", QDialogButtonBox.HelpRole)
         b_help.setToolTip("Open the user manual at 'Opening your images' (F1)")
-        self.buttons.helpRequested.connect(self._manual)
+        b_help.clicked.connect(self._manual)                    # not helpRequested: Updates is a help button too
         QShortcut(QKeySequence(Qt.Key_F1), self, activated=self._manual)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
@@ -169,6 +214,29 @@ class SlidePicker(QDialog):
         self._table_for: tuple = ()
         self.add_paths(paths)
         self._update()
+
+    def _install_update(self) -> bool:
+        """The button's own install (DEPTH closes, updates, starts again), then this dialog closed: the program
+        must end, not ask for slides again (app.main reads UPDATING)."""
+        global UPDATING
+        from .updatesdialog import UpdatesButton                 # noqa: PLC0415
+        if not UpdatesButton.install(self.b_updates):
+            return False
+        UPDATING = True
+        self.reject()
+        return True
+
+    def done(self, result: int) -> None:
+        """A check still running when the dialog goes is handed to the application: a QThread destroyed with its
+        button while it runs takes the program down."""
+        b = self.b_updates
+        thread = getattr(b, "_thread", None) if b is not None else None
+        if thread is not None and thread.isRunning():
+            thread.setParent(QApplication.instance())
+            thread.done.connect(_remember_update_states)
+            thread.finished.connect(thread.deleteLater)
+            _CHECKS.append(thread)
+        super().done(result)
 
     # ---- what is in the list
     def _manual(self) -> None:
@@ -463,6 +531,8 @@ class SlidePicker(QDialog):
 def pick_slides(parent, title: str, start_dir, existing=(), paths=()) -> list:
     """SlidePicker shown: the chosen slides' folders, or [] if canceled."""
     dlg = SlidePicker(parent, title, start_dir, existing, paths)
+    if dlg.b_updates is not None and UPDATE_STATES is None:    # a newer DEPTH? (at most once a day, in the background)
+        dlg.b_updates.schedule_check()
     if dlg.exec() != QDialog.Accepted:
         return []
     return dlg.chosen()

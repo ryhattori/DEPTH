@@ -245,14 +245,17 @@ def main(argv: Optional[list] = None) -> int:
             log.warning("DEPTH's model files are not installed; the window offers to download them")
     except Exception as exc:                                    # noqa: BLE001
         log.warning("DEPTH's library: %s", exc)
+    from . import picker                                        # noqa: PLC0415
     window = None
     while window is None:
         window = open_window(argv)
         if window is None:
+            if picker.UPDATING:                                 # the picker's Updates is updating DEPTH: it ends
+                return picker.end_without_window(0)
             if argv:                                            # what was named could not be opened: ask instead
                 argv = []
                 continue
-            return 0
+            return picker.end_without_window(0)
     try:                                                        # a 3-D surface from the start (see FathomScan's gui.main:
         from PySide6.QtQuickWidgets import QQuickWidget         # a view added later makes Windows recreate the window)
         surface = QWidget(window)
@@ -261,7 +264,14 @@ def main(argv: Optional[list] = None) -> int:
     except Exception as exc:                                    # noqa: BLE001
         log.debug("3-D surface: %s", exc)
     if getattr(window, "b_updates", None) is not None:          # a newer DEPTH? (at most once a day, in the background)
-        window.b_updates.schedule_check()
+        window.b_updates.checked.connect(picker._remember_update_states)   # (a picker opened later shows it too)
+        pending = picker.running_check()
+        if picker.UPDATE_STATES is not None:                    # the picker's check, as it found
+            window.b_updates.set_states(picker.UPDATE_STATES)
+        elif pending is not None:                               # the picker's check, still running: its answer here
+            pending.done.connect(window.b_updates._found)
+        else:
+            window.b_updates.schedule_check()
     return app.exec()
 
 
