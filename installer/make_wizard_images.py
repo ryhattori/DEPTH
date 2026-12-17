@@ -1,12 +1,14 @@
 """The setup wizard's pictures, in the programs' dark look (as the update and install windows): the large one beside
 the first and last pages, and the small one at the top right of the others, each at the sizes Windows' scaling asks
-for (100, 125, 150, 200 %). Written to installer/wizard/ and named by depth.iss; run again when the mark changes:
+for (100, 125, 150, 200 %). Written to installer/wizard/ and named by depth.iss / fathomscan.iss; run again when the
+mark changes (the same file is in both repositories):
 
     python installer/make_wizard_images.py
 """
 from __future__ import annotations
 
 import sys
+import re
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
@@ -15,7 +17,14 @@ from PySide6.QtSvg import QSvgRenderer
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "wizard"
-MARK = HERE.parent / "depth_gui" / "assets" / "depth.svg"
+#: per program (pyproject's name): the name shown, its mark, and a line on what it does
+PROGRAMS = {
+    "depth-registration": ("DEPTH", "depth_gui/assets/depth.svg", "Brain sections placed in the 3-D mouse brain atlas"),
+    "fathomscan": ("FathomScan", "fathomscan/assets/fathomscan.svg", "Whole-slide fluorescence scanning"),
+}
+_project = re.search(r'(?m)^name\s*=\s*"([^"]+)"', (HERE.parent / "pyproject.toml").read_text(encoding="utf-8")).group(1)
+NAME, _mark, TAGLINE = PROGRAMS[_project]
+MARK = HERE.parent / _mark
 BG = QColor(13, 17, 23)                     # the windows' background
 TEXT = QColor(230, 237, 243)
 DIM = QColor(139, 148, 158)
@@ -35,13 +44,16 @@ def large(scale: float) -> QImage:
     f.setBold(True)
     p.setFont(f)
     p.setPen(TEXT)
-    p.drawText(QRectF(0, 178 * scale, w, 36 * scale), Qt.AlignHCenter | Qt.AlignVCenter, "DEPTH")
+    while f.pixelSize() > 10 and p.fontMetrics().horizontalAdvance(NAME) > w - 16 * scale:   # a longer name: smaller
+        f.setPixelSize(f.pixelSize() - 1)
+        p.setFont(f)
+    p.drawText(QRectF(0, 178 * scale, w, 36 * scale), Qt.AlignHCenter | Qt.AlignVCenter, NAME)
     f.setBold(False)
     f.setPixelSize(round(11 * scale))
     p.setFont(f)
     p.setPen(DIM)
     p.drawText(QRectF(12 * scale, 214 * scale, w - 24 * scale, 40 * scale), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap,
-               "Brain sections placed in the 3-D mouse brain atlas")
+               TAGLINE)
     p.end()
     return img
 
