@@ -406,7 +406,8 @@ def download_atlas(name: str, progress: Optional[Callable[[int, int], None]] = N
                    cancelled: Optional[Callable[[], bool]] = None) -> Path:
     """Download and unpack `name` into the BrainGlobe folder; return the unpacked folder.
 
-    Resumes a partial download. `progress(done_bytes, total_bytes)` is called as data arrive and
+    Resumes a partial download. `progress(done_bytes, total_bytes)` is called as data arrive (total_bytes 0
+    when the server does not say) and
     `cancelled()` is polled between blocks. A combined atlas (COMBINED_ATLASES) is built from its two, each
     downloaded first if it is not installed."""
     if name in COMBINED_ATLASES:
@@ -423,9 +424,11 @@ def download_atlas(name: str, progress: Optional[Callable[[int, int], None]] = N
     done = archive.stat().st_size if archive.exists() else 0
     req = urllib.request.Request(url, headers={"Range": f"bytes={done}-"} if done else {})
     with urllib.request.urlopen(req, timeout=120) as r:
-        total = int(r.headers.get("Content-Length", 0)) + done
+        # 0: the server did not say how much (GIN sends no Content-Length for allen_mouse_25um_v1.2: 17 Dec 2026)
+        length = r.headers.get("Content-Length")
+        total = int(length) + done if length else 0
         if done and r.status != 206:                      # the server ignored the range: start again
-            done, total = 0, int(r.headers.get("Content-Length", 0))
+            done, total = 0, int(length or 0)
         with open(archive, "ab" if done else "wb") as f:
             while True:
                 if cancelled and cancelled():

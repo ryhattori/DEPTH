@@ -723,6 +723,24 @@ def _warm_up() -> None:
     from scipy.interpolate import RBFInterpolator  # noqa: F401,PLC0415
 
 
+def _download_dialog(text: str, parent) -> "ProgressDialog":
+    """A download's progress window, closed only by its caller: Qt's own closes it each time the bar is full - at
+    every block of a download whose size was not given (the window flashed open and shut, 17 Dec 2026, user), and
+    after the first of a combined atlas's two."""
+    dlg = ProgressDialog(text, "Cancel", 0, 1000, parent)
+    dlg.setWindowModality(Qt.WindowModal)
+    dlg.setMinimumDuration(0)
+    dlg.setAutoReset(False)
+    dlg.setAutoClose(False)
+    return dlg
+
+
+def _bytes_progress(progress):
+    """A download's progress(done bytes, total bytes) as the window's: thousandths of the total, or - the total not
+    known (0) - the megabytes so far with no total (a busy bar)."""
+    return lambda a, b: progress(1000 * a // b, 1000) if b > 0 else progress(a >> 20, 0)
+
+
 def pick_slides(parent, title: str, start_dir, existing=(), paths=()) -> list:
     """The picker of slides and section images shown (picker.py): the chosen slides' folders, or [] if canceled."""
     from . import picker                                        # noqa: PLC0415
@@ -1833,17 +1851,18 @@ class AtlasWindow(QMainWindow):
             if QMessageBox.question(self, "Download the atlas?", text) != QMessageBox.Yes:
                 self.cmb_atlas.setCurrentIndex(max(0, self.cmb_atlas.findData(self.atlas_name)))
                 return
-            dlg = ProgressDialog(f"Downloading {label}...", "Cancel", 0, 1000, self)
-            dlg.setWindowModality(Qt.WindowModal)
-            dlg.setMinimumDuration(0)
+            dlg = _download_dialog(f"Downloading {label}...", self)
             cancelled = []
             dlg.canceled.connect(lambda: cancelled.append(True))
 
             def work(progress):
-                return A.download_atlas(name, lambda a, b: progress(1000 * a // max(b, 1), 1000),
-                                        lambda: bool(cancelled))
+                return A.download_atlas(name, _bytes_progress(progress), lambda: bool(cancelled))
+
+            def step(a, b):                                     # the size not known: what has come so far
+                if b <= 0 and a >= 0:
+                    dlg.setLabelText(f"Downloading {label}... {a} MB so far")
             self._run(work, lambda _folder: (dlg.close(), self._load_atlas(name, ask=False, remember=True)), dlg,
-                      lambda msg: (dlg.close(), QMessageBox.warning(self, "Download failed", msg)))
+                      lambda msg: (dlg.close(), QMessageBox.warning(self, "Download failed", msg)), step)
             return
         self._open_atlas_folder(name, folder, remember)
 
@@ -3646,14 +3665,12 @@ class AtlasWindow(QMainWindow):
         self.chk_orient.setEnabled(self._engine() == "builtin")
 
     def _download_depth(self) -> None:
-        dlg = ProgressDialog("Downloading DEPTH's network...", "Cancel", 0, 1000, self)
-        dlg.setWindowModality(Qt.WindowModal)
-        dlg.setMinimumDuration(0)
+        dlg = _download_dialog("Downloading DEPTH's network...", self)
         cancelled = []
         dlg.canceled.connect(lambda: cancelled.append(True))
 
         def work(progress):
-            return A.download_depth(lambda a, b: progress(1000 * a // max(b, 1), 1000), lambda: bool(cancelled))
+            return A.download_depth(_bytes_progress(progress), lambda: bool(cancelled))
         self._run(work, lambda _folder: (dlg.close(), self._update_engine_label()), dlg,
                   lambda msg: (dlg.close(), self._update_engine_label(),
                                QMessageBox.warning(self, "Download failed", msg)))
