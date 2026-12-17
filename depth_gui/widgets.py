@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QThread, Signal
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, QSizeF, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap, QPolygon, QTransform
 from PySide6.QtGui import QValidator
 from PySide6.QtWidgets import (
@@ -116,6 +116,7 @@ QLabel#readout {{
     background: {INPUT_BG}; border: 1px solid {BORDER}; border-radius: 5px;
     padding: 5px 8px; color: {TEXT_DIM}; font-family: Consolas, monospace;
 }}
+QStatusBar QLabel#readout {{ color: #ffffff; }}
 QLabel#hint {{ color: {TEXT_DIM}; font-size: 11px; }}
 QLabel#summary {{
     background: {INPUT_BG}; border: 1px solid {BORDER}; border-radius: 6px;
@@ -724,7 +725,8 @@ class ImageView(QGraphicsView):
     def um_per_px(self) -> Optional[float]:
         return self._um_per_px
 
-    def _draw_scale_bar(self, painter: QPainter, k: float = 1.0) -> None:
+    def _draw_scale_bar(self, painter: QPainter, k: float = 1.0, deco: Optional[float] = None,
+                        box: Optional[QRectF] = None) -> None:
         """A bar in the corner, in viewport pixels so zoom cannot move it (`k` times larger in every way, on a
         picture k times the viewport's size: render_image)."""
         if self._um_per_px is None or self._item.pixmap().isNull():
@@ -735,17 +737,20 @@ class ImageView(QGraphicsView):
         length_um, text, bar_px = scale_bar_length(self._um_per_px / scale)
         if bar_px <= 0 or bar_px > self.viewport().width() * 0.6:
             return
+        d = k if deco is None else deco                 # its size (text, margins) d times, its length k times
         painter.save()
         painter.resetTransform()
         painter.setRenderHint(QPainter.Antialiasing, k != 1.0)
-        if k != 1.0:
+        if d != 1.0:
             f = painter.font()
-            f.setPointSizeF(max(1.0, f.pointSizeF()) * k)
+            f.setPointSizeF(max(1.0, f.pointSizeF()) * d)
             painter.setFont(f)
-            bar_px *= k
-        margin, thick = 14 * k, 5 * k
+        bar_px *= k
+        margin, thick = 14 * d, 5 * d
         vp = self.viewport().rect()
-        if k != 1.0:
+        if box is not None:                             # in the corner of the picture drawn (render_image's source)
+            vp = QRect(0, 0, int(round(box.width())), int(round(box.height())))
+        elif k != 1.0:
             vp = QRect(0, 0, int(round(vp.width() * k)), int(round(vp.height() * k)))
         x1 = vp.right() - margin
         x0 = x1 - int(round(bar_px))
@@ -763,22 +768,60 @@ class ImageView(QGraphicsView):
         painter.drawText(QPointF(x1 - tw, y - 4), text)
         painter.restore()
 
-    def render_image(self, k: float = 4.0) -> QImage:
+    def render_image(self, k: float = 4.0, deco: Optional[float] = None, source: Optional[QRect] = None) -> QImage:
         """The view as it is shown - what is on screen, at its zoom and position, with everything drawn over the
         picture (outlines, names, points, the scale bar) - drawn again k times larger: lines, dots and text k times
         bigger with it, the picture itself drawn from its own pixels, not from the screen's."""
-        vp = self.viewport().rect()
-        k = float(k) * float(self.devicePixelRatioF())                # k times what the screen shows, in its pixels
-        img = QImage(max(1, int(round(vp.width() * k))), max(1, int(round(vp.height() * k))),
+        # `deco`: how many times larger lines, dots and text are drawn, if not k times (a picture at its full
+        # resolution, k some 30: lines that wide hid it); `source`: only that part of the viewport (its pixels)
+        dpr = float(self.devicePixelRatioF())
+        src = QRect(source) if source is not None else self.viewport().rect()
+        k = float(k) * dpr                                           # k times what the screen shows, in its pixels
+        img = QImage(max(1, int(round(src.width() * k))), max(1, int(round(src.height() * k))),
                      QImage.Format_ARGB32_Premultiplied)
-        img.fill(self.backgroundBrush().color() if self.backgroundBrush().style() != Qt.NoBrush else QColor(0, 0, 0))
+        img.fill(self._background())
+        self._render_into(img, k, deco=None if deco is None else float(deco) * dpr, source=src)
+        return img
+
+    def _background(self) -> QColor:
+        return self.backgroundBrush().color() if self.backgroundBrush().style() != Qt.NoBrush else QColor(0, 0, 0)
+
+    def save_vector(self, path: str) -> bool:
+        """The view as it is shown, as a PDF or SVG (by `path`'s extension) of the screen's size: the outlines, names,
+        crosshair and scale bar as lines and text, the picture(s) under them embedded with their own pixels (an
+        original section at full resolution, ExplorerView's full detail, stays so) - for drawing programs."""
+        vp = self.viewport().rect()
+        w, h = max(1, vp.width()), max(1, vp.height())
+        if str(path).lower().endswith(".svg"):
+            from PySide6.QtSvg import QSvgGenerator                 # noqa: PLC0415
+            dev = QSvgGenerator()
+            dev.setFileName(str(path))
+            dev.setSize(QSize(w, h))
+            dev.setViewBox(QRect(0, 0, w, h))
+            dev.setResolution(96)
+            dev.setTitle(self.window().windowTitle() or "view")
+        else:
+            from PySide6.QtCore import QMarginsF                    # noqa: PLC0415
+            from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter  # noqa: PLC0415
+            dev = QPdfWriter(str(path))
+            dev.setResolution(96)                                   # a view pixel a 96th of an inch, fonts as on screen
+            dev.setPageLayout(QPageLayout(QPageSize(QSizeF(w * 72.0 / 96, h * 72.0 / 96), QPageSize.Point),
+                                          QPageLayout.Portrait, QMarginsF(0, 0, 0, 0)))
+        return self._render_into(dev, 1.0, fill=True)
+
+    def _render_into(self, device, k: float, fill: bool = False, deco: Optional[float] = None,
+                     source: Optional[QRect] = None) -> bool:
+        """Draw the view (or its `source` part) onto `device`, k times its size - lines, dots and text `deco` times
+        (k unless given): render_image, save_vector."""
+        vp = QRect(source) if source is not None else self.viewport().rect()
+        d = k if deco is None else deco
         kept = []
         for it in self.scene().items():                         # cosmetic lines k times wider, no screen caches
             if hasattr(it, "pen"):
                 pen = it.pen()
                 if pen.isCosmetic():
                     wide = QPen(pen)
-                    wide.setWidthF(max(pen.widthF(), 1.0) * k)
+                    wide.setWidthF(max(pen.widthF(), 1.0) * d)
                     kept.append((it, "pen", pen))
                     it.setPen(wide)
             if it.cacheMode() != QGraphicsItem.NoCache:
@@ -786,14 +829,19 @@ class ImageView(QGraphicsView):
                 it.setCacheMode(QGraphicsItem.NoCache)
             if it.flags() & QGraphicsItem.ItemIgnoresTransformations:  # names and side letters: k times larger,
                 kept.append((it, "transform", it.transform()))          # their offsets from their spots with them
-                it.setTransform(it.transform() * QTransform.fromScale(k, k))
-        p = QPainter(img)
+                it.setTransform(it.transform() * QTransform.fromScale(d, d))
+        p = QPainter()
+        if not p.begin(device):
+            return False
         try:
+            target = QRectF(0, 0, vp.width() * k, vp.height() * k)
+            if fill:
+                p.fillRect(target, self._background())
             p.setRenderHint(QPainter.Antialiasing, True)
             p.setRenderHint(QPainter.SmoothPixmapTransform, True)
             p.setRenderHint(QPainter.TextAntialiasing, True)
-            self.render(p, QRectF(img.rect()), vp)
-            self._draw_scale_bar(p, k)
+            self.render(p, target, vp)
+            self._draw_scale_bar(p, k, d, target)
         finally:
             p.end()
             for it, what, old in kept:
@@ -803,7 +851,7 @@ class ImageView(QGraphicsView):
                     it.setTransform(old)
                 else:
                     it.setCacheMode(old)
-        return img
+        return True
 
     def visible_rect(self) -> QRectF:
         """The part of the image on screen, in image pixels."""

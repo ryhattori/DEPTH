@@ -29,7 +29,7 @@ from typing import Optional
 
 import numpy as np
 from scipy import ndimage
-from PySide6.QtCore import QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (QBrush, QColor, QFont, QGuiApplication, QIcon, QImage, QPainter, QPen, QPixmap, QTransform,
                            QVector3D)
 from PySide6.QtWidgets import (
@@ -37,13 +37,13 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QCompleter, QFileDialog, QFormLayout, QGraphicsItem, QGraphicsSimpleTextItem,
     QGridLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
     QProgressBar, QPushButton, QScrollArea, QToolButton,
-    QDoubleSpinBox, QSlider, QSplitter, QVBoxLayout, QWidget,
+    QApplication, QDialog, QDialogButtonBox, QDoubleSpinBox, QSlider, QSplitter, QVBoxLayout, QWidget,
 )
 
 from . import atlas as A
 from . import atlaswindow as AW
 from .atlaswindow import DETAIL_MAX_PX, NameLabels, Worker, _qimage, _settings, composite_rgb8, descendants
-from .widgets import ImageView, row
+from .widgets import ImageView, ProgressDialog, row
 
 log = logging.getLogger("fathomscan")
 
@@ -59,6 +59,8 @@ VIEW_MODES = [("A slice through the crosshair", "slice"), ("Mean along the axis"
               ("Brightest along the axis", "max")]
 TEXTURE_MAX = 192                 # the 3-D view's volume is at most this many voxels along its longest side
 NATIVE_UM = 8.0                   # the original sections' pixels in their view, before zooming in
+FULL_MAX_PX = 400_000_000         # Save image at full resolution: the most scan pixels an image is made of (~2 GB to draw)
+FULL_OUTLINE_UM = 2.0             # ... its outlines worked out on this grid (finer: lines of millions of steps)
 
 
 def _block_mean3d(data: np.ndarray, f: int, out: Optional[np.ndarray] = None) -> np.ndarray:
@@ -197,16 +199,113 @@ class SliceView(ImageView):
         super().keyPressEvent(event)
 
 
-def _save_button(tip: str) -> QToolButton:
-    """A small 'Save image...' button for a view's title row, drawn as a button (widgets.py: saveImageButton) - a bare
-    'Save...' in the title's text did not look like one (17 Dec 2026, user)."""
+def _save_button(tip: str, text: str = "Save view...") -> QToolButton:
+    """A small save button for a view's title row, drawn as a button (widgets.py: saveImageButton) - a bare 'Save...'
+    in the title's text did not look like one (17 Dec 2026, user)."""
     b = QToolButton()
-    b.setText("Save image...")
+    b.setText(text)
     b.setObjectName("saveImageButton")
-    b.setToolTip(tip + " - its zoom and position, colors, outlines, names and the regions picked out - as\n"
-                 "a PNG or TIFF image.")
+    b.setToolTip(tip)
     b.setCursor(Qt.PointingHandCursor)
     return b
+
+
+def _full_rgb(st: dict, region: tuple, step: int, look: dict, state: dict) -> Optional[tuple]:
+    """An original section (st: BrainExplorer._native_read) at the scan's own pixels over `region` (x0, y0, x1, y1 in
+    its view's pixels, `step` scan pixels each), as its view draws it (`look`: BrainExplorer._look): (QImage, the
+    atlas's labels on a FULL_OUTLINE_UM grid for its outlines, or None) - flipped as shown. Read in strips; state's
+    "done" the rows read, its "cancel" polled (None then). Safe on any thread."""
+    x0, y0, x1, y1 = region
+    it = st["item"]
+    slide, sec = it.slide, it.section
+    ix0, ix1 = (st["width"] - x1, st["width"] - x0) if st["flip"] else (x0, x1)
+    r0, c0 = sec.box[0], sec.box[1]
+    R0, C0, R1, C1 = r0 + y0 * step, c0 + ix0 * step, r0 + y1 * step, c0 + ix1 * step
+    placement, half, um = sec.placement, (st["hx"], st["hy"]), slide.um_per_px
+    H, W = R1 - R0, C1 - C0
+    xs = (np.arange(W) + (C0 - c0) + 0.5) * um - half[0]
+    rows = max(64, int(8_000_000 // max(W, 1)))
+    rgb = np.zeros((H, W, 3), np.uint8)                         # black past the scan's edge (the frame may pass it)
+    for a in range(0, H, rows):
+        if state.get("cancel"):
+            return None
+        b = min(H, a + rows)
+        crops = [slide.crop(ch, R0 + a, R0 + b, C0, C1, 1) for ch in look["chans"]]
+        ys = (np.arange(a, b) + (R0 - r0) + 0.5) * um - half[1]
+        labels, _h = A.plane_labels(placement, look["atlas"], xs, ys, half)
+        got = composite_rgb8(crops, look["colours"], look["ranges"](st), labels, look["at"], look["rmode"],
+                             look["alpha"], look["sel"], None, (b - a, W))
+        rgb[a:a + got.shape[0], :got.shape[1]] = got[:b - a, :W]
+        state["done"] = state.get("base", 0) + b
+    lines = None
+    if look["mode"] == "Outlines":
+        o = max(1, int(round(FULL_OUTLINE_UM / um)))
+        xo = (np.arange(0, W, o) + (C0 - c0) + o / 2.0) * um - half[0]
+        yo = (np.arange(0, H, o) + (R0 - r0) + o / 2.0) * um - half[1]
+        lines, _h = A.plane_labels(placement, look["atlas"], xo, yo, half)
+    if st["flip"]:
+        rgb = rgb[:, ::-1]
+        lines = None if lines is None else lines[:, ::-1]
+    return _qimage(np.ascontiguousarray(rgb)), lines
+
+
+def section_picture(st: dict, look: dict, full: bool, caption: str = "", state: Optional[dict] = None) -> Optional[QImage]:
+    """A whole original section as its view draws it - its channels, the atlas over it, the outlines as lines - with
+    `caption` on it and a scale bar: at the scan's own pixels (`full`), or at the view's (NATIVE_UM) drawn 4 times
+    larger, its lines smooth. None if canceled. Safe on any thread."""
+    from .widgets import outline_path, scale_bar_length          # noqa: PLC0415
+    state = {} if state is None else state
+    um = st["item"].slide.um_per_px
+    if full:
+        step = max(1, int(round(st["upx"] / um)))
+        got = _full_rgb(st, (0, 0, st["width"], st["height"]), step, look, state)
+        if got is None:
+            return None
+        img, lines = got
+        u, um_px = 1, um
+    else:
+        chans = look["chans"]
+        labels = st["labels"]
+        rgb = composite_rgb8([st["imgs"][ch] for ch in chans], look["colours"], look["ranges"](st), labels,
+                             look["at"], look["rmode"], look["alpha"], look["sel"], None, labels.shape)
+        lines = labels if look["mode"] == "Outlines" else None
+        if st["flip"]:
+            rgb = rgb[:, ::-1]
+            lines = None if lines is None else lines[:, ::-1]
+        img = _qimage(np.ascontiguousarray(rgb))
+        u, um_px = 4, st["upx"] / 4.0
+    w, h = img.width() * u, img.height() * u
+    out = QImage(w, h, QImage.Format_RGB888)
+    p = QPainter(out)
+    try:
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        p.drawImage(QRectF(0, 0, w, h), img)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        d = max(1.0, min(w, h) / 1200.0)                     # lines and text for the picture's size
+        if lines is not None:
+            r, g, b = (int(v) for v in AW.LINE_RGB)
+            pen = QPen(QColor(r, g, b, int(round(255 * look["alpha"]))))
+            pen.setWidthF(max(1.0, AW.LINE_WIDTH * 2 * d))
+            p.setPen(pen)
+            p.drawPath(outline_path(lines, w / lines.shape[1], h / lines.shape[0]))
+        f = QFont()
+        f.setPixelSize(int(round(14 * d)))
+        p.setFont(f)
+        if caption:
+            p.setPen(QColor(255, 255, 255))
+            p.drawText(QPointF(10 * d, 24 * d), caption)
+        length_um, text, bar = scale_bar_length(um_px, target_px=w / 6.0, min_px=w / 12.0)   # a sixth of its width
+        bar = length_um / um_px
+        x1, y = w - 16 * d, h - 16 * d
+        p.fillRect(QRectF(x1 - bar, y - 5 * d, bar, 5 * d), QColor(255, 255, 255))
+        p.setPen(QColor(255, 255, 255))
+        p.drawText(QPointF(x1 - p.fontMetrics().horizontalAdvance(text), y - 9 * d), text)
+    finally:
+        p.end()
+    dpm = int(round(1e6 / um_px))                               # its pixel size, for programs that read it
+    out.setDotsPerMeterX(dpm)
+    out.setDotsPerMeterY(dpm)
+    return out
 
 
 class Panel(QWidget):
@@ -220,12 +319,24 @@ class Panel(QWidget):
         lay.setSpacing(2)
         self.title = QLabel(name.capitalize())
         self.title.setObjectName("readout")
-        self.btn_save = _save_button(f"Save the {name} view as it is shown")
+        self.btn_save = _save_button(
+            f"Save the {name} view as it is shown - its zoom and position, colors, outlines, names and the regions\n"
+            f"picked out - at the pixels it has now (Export's Image size): a PNG or TIFF image, or a PDF or SVG with\n"
+            f"the outlines, names and scale bar as lines and text.")
+        # an original section's: its part on screen read from the scan at its own pixels - only on this button, the
+        # reading slow (17 Dec 2026, user)
+        self.btn_full = _save_button(
+            "Save the original section's part on screen at the scan's full resolution: read from the scan now\n"
+            "(some seconds to a minute), one image pixel per scan pixel, the outlines, names and scale bar over\n"
+            "it - a PNG or TIFF, or a PDF or SVG with the section embedded and the lines and text as such.",
+            "Save full resolution...")
+        self.btn_full.setVisible(False)
         self.view = SliceView()
         self.slider = QSlider(Qt.Horizontal)
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
         top.addWidget(self.title, 1)
+        top.addWidget(self.btn_full)
         top.addWidget(self.btn_save)
         lay.addLayout(top)
         lay.addWidget(self.view, 1)
@@ -263,7 +374,7 @@ class Brain3DView(QWidget):
         lay.setSpacing(2)
         self.title = QLabel("3D")
         self.title.setObjectName("readout")
-        self.btn_save = _save_button("Save the 3D view as it is shown")
+        self.btn_save = _save_button("Save the 3D view as it is shown, as a PNG or TIFF image (Export's Image size).")
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
         top.addWidget(self.title, 1)
@@ -631,6 +742,7 @@ class BrainExplorer(QMainWindow):
                 p.view.view_changed.connect(lambda: self._detail_timer.start(150))
             p.view.view_changed.connect(lambda n=name: self._names_soon(n))
             p.btn_save.clicked.connect(lambda _c=False, n=name: self._save_view(n))
+            p.btn_full.clicked.connect(lambda _c=False, n=name: self._save_view(n, full=True))
             grid.addWidget(p, r, c)
             self.panels[name] = p
         self.view3d = Brain3DView()
@@ -948,6 +1060,11 @@ class BrainExplorer(QMainWindow):
                            "of the values it shows - the slice, or the mean or brightest along its axis - with\n"
                            "views.json saying what each is.")
         b_views.clicked.connect(self._save_views)
+        b_sections = QPushButton("Save all sections...")
+        b_sections.setToolTip("Every section of this brain as it was cut (its original image, as the original-section\n"
+                              "view draws it: these channels, colors and brightness, the atlas over it), an image\n"
+                              "each - at low resolution (quick) or the scan's full resolution (slow).")
+        b_sections.clicked.connect(self._save_sections)
         self.cmb_save_scale = QComboBox()
         for k_ in (1, 2, 4, 8):
             self.cmb_save_scale.addItem(f"{k_}× the view on screen" if k_ > 1 else "as on screen", float(k_))
@@ -956,12 +1073,14 @@ class BrainExplorer(QMainWindow):
         self.cmb_save_scale.setToolTip("How large the views' Save... and 'Save the views...' draw them: the view drawn\n"
                                        "again that many times larger - its lines, names and scale bar with it - from\n"
                                        "the picture's own pixels (the rebuilt brain's grid; an original section as\n"
-                                       "fine as it is zoomed), and the 3D view drawn again at that size.")
+                                       "fine as it is zoomed), and the 3D view drawn again at that size. An original\n"
+                                       "section at the scan's own pixels: its view's 'Save full resolution...'.")
         self.cmb_save_scale.currentIndexChanged.connect(
             lambda _i: self.settings.setValue("atlas/view_scale", self.cmb_save_scale.currentData()))
         xl.addWidget(b_save)
         xl.addWidget(row(QLabel("Image size"), self.cmb_save_scale, stretch_last=True))
         xl.addWidget(b_views)
+        xl.addWidget(b_sections)
         xl.addWidget(row(b_nap, b_nap_py, stretch_last=False))
         rl.addStretch(1)
 
@@ -1482,6 +1601,8 @@ class BrainExplorer(QMainWindow):
                 self._render_native()
             else:
                 self._render_volume(name)
+        for name, p in self.panels.items():
+            p.btn_full.setVisible(self._full_possible(name))
         idx = self._idx()
         self.view3d.set_slices(*self._tex_index(idx))
 
@@ -2153,6 +2274,109 @@ class BrainExplorer(QMainWindow):
         """How many times its size on screen a view is saved at (Export's 'Image size')."""
         return float(self.cmb_save_scale.currentData()) if hasattr(self, "cmb_save_scale") else 4.0
 
+    def _full_possible(self, name: str) -> bool:
+        """`name` the view showing an original section (Save full resolution)."""
+        return name == self.plane and self._native_on() and self._nat is not None and self._view_mode() == "slice"
+
+    def _full_region(self) -> Optional[tuple]:
+        """The original section's part on screen: (x0, y0, x1, y1) in its view's pixels, and the scan pixels in one."""
+        st = self._nat
+        p = self.panels[self.plane]
+        step = max(1, int(round(st["upx"] / st["item"].slide.um_per_px)))
+        rect = p.view.visible_rect()
+        x0, y0 = max(0, int(math.floor(rect.left()))), max(0, int(math.floor(rect.top())))
+        x1, y1 = min(st["width"], int(math.ceil(rect.right()))), min(st["height"], int(math.ceil(rect.bottom())))
+        if x1 <= x0 or y1 <= y0:
+            return None
+        return (x0, y0, x1, y1), step
+
+    def _full_detail(self, parent=None) -> Optional[bool]:
+        """Lay the original section's part on screen over its view at the scan's own pixels (its outlines on a
+        FULL_OUTLINE_UM grid), read on a thread under a progress window: True when laid (undone by _full_done), False
+        if canceled, None if there is nothing to read or it is too large (the user told)."""
+        st = self._nat
+        got = self._full_region()
+        if got is None:
+            return None
+        (x0, y0, x1, y1), step = got
+        n_px = (x1 - x0) * (y1 - y0) * step * step
+        if n_px > FULL_MAX_PX:
+            QMessageBox.information(parent or self, "Save image", f"The part on screen is {n_px / 1e6:.0f} million "
+                                    f"pixels at full resolution, more than {FULL_MAX_PX / 1e6:.0f} million: zoom in "
+                                    f"and save it in parts.")
+            return None
+        look = self._look()
+        H, W = (y1 - y0) * step, (x1 - x0) * step
+        state = {"done": 0, "out": None, "error": None, "cancel": False}
+
+        def run():
+            try:
+                state["out"] = _full_rgb(st, (x0, y0, x1, y1), step, look, state)
+            except Exception as exc:                            # noqa: BLE001 - told below
+                state["error"] = str(exc) or type(exc).__name__
+        dlg = ProgressDialog(f"Reading the section at full resolution ({W} x {H} pixels)...", "Cancel", 0, H,
+                             parent or self)
+        dlg.setWindowModality(Qt.WindowModal)
+        dlg.setMinimumDuration(0)
+        dlg.setAutoReset(False)
+        dlg.setAutoClose(False)
+        dlg.canceled.connect(lambda: state.update(cancel=True))
+        th = threading.Thread(target=run, name="explorer-full", daemon=True)
+        th.start()
+        while th.is_alive():
+            dlg.setValue(min(state["done"], H - 1))
+            QApplication.processEvents()
+            th.join(0.03)
+        dlg.canceled.disconnect()                               # closing it says 'canceled' too
+        dlg.close()
+        if state["cancel"]:
+            return False
+        if state["error"] is not None or state["out"] is None:
+            QMessageBox.warning(parent or self, "Save full resolution", f"Could not read the section: {state['error']}")
+            return None
+        pix, lines = QPixmap.fromImage(state["out"][0]), state["out"][1]
+        view = self.panels[self.plane].view
+        self._detail_token = None                               # a zoom's own detail on its way: not wanted now
+        rect = QRectF(x0, y0, x1 - x0, y1 - y0)
+        view.set_detail(pix, rect)
+        view.set_detail_outlines(lines, rect)
+        return True
+
+    def _look(self) -> dict:
+        """How the original sections are drawn now, for _full_rgb and section_picture (on another thread)."""
+        chans = list(self._visible())
+        mode = self._mode()
+        at, rmode, _c = self._draw_with(mode, None)
+        gains = {ch: self.sld_ch[ch].value() for ch in chans}
+        ranges_now = dict(self._ranges)
+
+        def ranges(st, chans=chans):
+            out = []
+            for ch in chans:
+                lo, hi = ranges_now.get(ch) or st["ranges"][ch]
+                g = 2.0 ** ((50 - gains[ch]) / 25.0)                # as _gain_range
+                out.append((lo, lo + (hi - lo) * g))
+            return out
+        return {"chans": chans, "colours": [self.colours.get(ch, (255, 255, 255)) for ch in chans], "ranges": ranges,
+                "mode": mode, "at": at, "rmode": rmode, "alpha": self.sld_alpha.value() / 100.0, "sel": self._sel_ids,
+                "atlas": self.atlas}
+
+    def _full_done(self) -> None:
+        """The view as before _full_detail (its zoom's own detail read again)."""
+        self.panels[self.plane].view.clear_detail()
+        self._native_detail()
+
+    def _full_image(self) -> QImage:
+        """The original section's view (its full detail laid) at one picture pixel per scan pixel: only the section's
+        part on screen, its lines, names and scale bar drawn some times larger (not ~30 times, as the picture: they
+        hid it), the scale bar in its corner."""
+        view = self.panels[self.plane].view
+        (x0, y0, x1, y1), step = self._full_region()
+        k = step / max(view.scale_factor() * float(view.devicePixelRatioF()), 1e-9)   # render_image: k x the screen's pixels
+        src = view.mapFromScene(QRectF(x0, y0, x1 - x0, y1 - y0)).boundingRect().intersected(view.viewport().rect())
+        img = view.render_image(k, deco=max(4.0, k / 4.0), source=src)
+        return img.convertToFormat(QImage.Format_RGB888)         # no alpha: a quarter less to write
+
     def _view_label(self, name: str) -> str:
         """A view's file name part: which view, and what it shows."""
         if name == "3d":
@@ -2163,20 +2387,57 @@ class BrainExplorer(QMainWindow):
         n_ax = PANELS[name][0]
         return f"{name}_{AXIS_NAMES[n_ax]}{self.cursor[n_ax] / 1000:.2f}mm"
 
-    def _save_view(self, name: str) -> None:
-        """Save one view as it is shown, as an image file."""
-        img = self.view_picture(name)
-        if img is None or img.isNull():
+    # the Save image dialog's formats: PNG, TIFF, and for a slice view PDF and SVG (lines and text kept as such)
+    RASTER_FILTERS = "PNG image (*.png);;TIFF image (*.tif *.tiff)"
+    VECTOR_FILTERS = ("PDF, outlines, names and scale bar as vectors (*.pdf);;"
+                      "SVG, outlines, names and scale bar as vectors (*.svg)")
+
+    def _save_view(self, name: str, full: bool = False) -> None:
+        """Save one view as it is shown, as an image file (PNG, TIFF), or a slice view as a PDF or SVG; `full` (an
+        original section's view): its part on screen read from the scan at its own pixels first."""
+        if name == "3d" and self.volume is None:
+            QMessageBox.information(self, "Save the view", "This view has nothing drawn to save.")
+            return
+        if name != "3d" and self.panels[name].view._item.pixmap().isNull():
             QMessageBox.information(self, "Save the view", "This view has nothing drawn to save.")
             return
         start = Path(str(self.settings.value("atlas/view_dir", str(Path.home()))))
         safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in self.name)
-        path, _ = QFileDialog.getSaveFileName(self, "Save the view", str(start / f"{safe}_{self._view_label(name)}.png"),
-                                              "PNG image (*.png);;TIFF image (*.tif *.tiff)")
+        full = full and self._full_possible(name)
+        stem = f"{safe}_{self._view_label(name)}{'_full' if full else ''}"
+        filters = self.RASTER_FILTERS + ("" if name == "3d" else ";;" + self.VECTOR_FILTERS)
+        last = str(self.settings.value("atlas/view_format", "png"))
+        chosen = next((f for f in filters.split(";;") if f"*.{last}" in f), None)
+        path, flt = QFileDialog.getSaveFileName(self, "Save the view", str(start / f"{stem}.{last if chosen else 'png'}"),
+                                                filters, chosen or "")
         if not path:
             return
+        ext = Path(path).suffix.lower().lstrip(".")
+        if ext not in ("png", "tif", "tiff", "pdf", "svg"):     # none typed: the chosen filter's
+            ext = "pdf" if "*.pdf" in flt else "svg" if "*.svg" in flt else "tif" if "*.tif" in flt else "png"
+            path += "." + ext
+        if name == "3d" and ext in ("pdf", "svg"):
+            ext, path = "png", str(Path(path).with_suffix(".png"))
         self.settings.setValue("atlas/view_dir", str(Path(path).parent))
-        if not img.save(path):
+        self.settings.setValue("atlas/view_format", "tif" if ext == "tiff" else ext)
+        laid = None
+        if full:
+            laid = self._full_detail()
+            if not laid:
+                return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            if ext in ("pdf", "svg"):
+                ok = self.panels[name].view.save_vector(path)
+            else:
+                img = self._full_image() if laid else self.view_picture(name)
+                # a full-resolution PNG lightly compressed: hundreds of megapixels took half a minute at Qt's default
+                ok = img is not None and not img.isNull() and img.save(path, None, 85 if laid else -1)
+        finally:
+            QApplication.restoreOverrideCursor()
+            if laid:
+                self._full_done()
+        if not ok:
             QMessageBox.warning(self, "Save the view", f"Could not write {path}.")
             return
         self.status.showMessage(f"saved {path}", 10000)
@@ -2228,6 +2489,96 @@ class BrainExplorer(QMainWindow):
         self.settings.setValue("atlas/view_dir", out)
         files = self.save_views(Path(out))
         self.status.showMessage(f"{len(files)} files written to {out}", 15000)
+
+    def _save_sections(self) -> None:
+        """Every section of this brain as an image (section_picture), into a folder: low or full resolution."""
+        if self.volume is None or not self._order:
+            return
+        um = min(float(it.slide.um_per_px) for it in self._order)
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Save all sections")
+        form = QFormLayout(dlg)
+        cmb_res = QComboBox()
+        cmb_res.addItem(f"Low: {NATIVE_UM:g} µm per pixel, as the view shows it (quick)", False)
+        cmb_res.addItem(f"Full: the scan's own pixels, {um:.2g} µm (slow: about a minute a section)", True)
+        cmb_res.setCurrentIndex(1 if self.settings.value("atlas/sections_full", False, type=bool) else 0)
+        cmb_fmt = QComboBox()
+        cmb_fmt.addItems(["PNG", "TIFF"])
+        cmb_fmt.setCurrentText(str(self.settings.value("atlas/sections_format", "PNG")))
+        chk_cap = QCheckBox("Write the section's number, slide and position on it")
+        chk_cap.setChecked(self.settings.value("atlas/sections_caption", True, type=bool))
+        form.addRow("Resolution", cmb_res)
+        form.addRow("Format", cmb_fmt)
+        form.addRow("", chk_cap)
+        hint = QLabel(f"{len(self._order)} sections, as cut ({self.plane}), with the channels ticked, their colors and "
+                      f"brightness, and the atlas drawn as now ({self._mode().lower()}); the outlines in their color.")
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        form.addRow(hint)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.button(QDialogButtonBox.Ok).setText("Save...")
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        form.addRow(bb)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        full, ext = bool(cmb_res.currentData()), "tif" if cmb_fmt.currentText() == "TIFF" else "png"
+        caption = chk_cap.isChecked()
+        self.settings.setValue("atlas/sections_full", full)
+        self.settings.setValue("atlas/sections_format", cmb_fmt.currentText())
+        self.settings.setValue("atlas/sections_caption", caption)
+        out = QFileDialog.getExistingDirectory(self, "Save the sections into",
+                                               str(self.settings.value("atlas/view_dir", str(Path.home()))))
+        if not out:
+            return
+        self.settings.setValue("atlas/view_dir", out)
+        out = Path(out)
+        safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in self.name)
+        look, chans, order, n_ax = self._look(), tuple(self._visible()), list(self._order), A.normal_axis(self.plane)
+        state = {"done": 0, "k": 0, "files": [], "error": None, "cancel": False}
+
+        def run():
+            try:
+                for k, it in enumerate(order):
+                    if state["cancel"]:
+                        return
+                    state["k"], state["done"] = k, 0
+                    st = self._native_read(it, chans)
+                    c = it.section.placement.centre[n_ax] / 1000.0
+                    text = (f"section {it.number}   slide {it.slide_index}   {AXIS_NAMES[n_ax]} {c:.2f} mm   "
+                            f"{self.atlas.name}") if caption else ""
+                    img = section_picture(st, look, full, text, state)
+                    if img is None:
+                        return
+                    path = out / f"{safe}_section{it.number:03d}_{AXIS_NAMES[n_ax]}{c:.2f}mm{'_full' if full else ''}.{ext}"
+                    if not img.save(str(path), None, 85 if (full and ext == "png") else -1):
+                        raise OSError(f"could not write {path}")
+                    state["files"].append(path)
+            except Exception as exc:                            # noqa: BLE001 - told below
+                state["error"] = str(exc) or type(exc).__name__
+        prog = ProgressDialog("Saving the sections...", "Cancel", 0, len(order) * 1000, self)
+        prog.setWindowModality(Qt.WindowModal)
+        prog.setMinimumDuration(0)
+        prog.setAutoReset(False)
+        prog.setAutoClose(False)
+        prog.canceled.connect(lambda: state.update(cancel=True))
+        th = threading.Thread(target=run, name="explorer-sections", daemon=True)
+        th.start()
+        while th.is_alive():
+            k = state["k"]
+            rows = max(1, int(order[k].section.box[2] - order[k].section.box[0]))
+            part = min(999, 1000 * state["done"] // rows) if full else 0
+            prog.setLabelText(f"Saving section {k + 1} of {len(order)}{' at full resolution' if full else ''}...")
+            prog.setValue(min(len(order) * 1000 - 1, k * 1000 + part))
+            QApplication.processEvents()
+            th.join(0.05)
+        prog.canceled.disconnect()
+        prog.close()
+        n = len(state["files"])
+        if state["error"] is not None:
+            QMessageBox.warning(self, "Save all sections", f"{n} saved, then: {state['error']}")
+        self.status.showMessage(f"{n} section{'s' if n != 1 else ''} saved in {out}"
+                                + (" (canceled)" if state["cancel"] else ""), 15000)
 
     def _save_volume(self) -> None:
         if self.volume is None:
