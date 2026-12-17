@@ -8,7 +8,8 @@ How a copy updates depends on how it was installed:
 - "package" (installed with pip from the repository's address, or by the Windows installer): the newest commit on
   GitHub's main branch is compared with the commit installed (PEP 610's direct_url.json, or the commit the
   installer's build stamped into the package, _build_info.py), and the update is
-  `pip install --upgrade "<name>[extras] @ git+https://github.com/<repository>.git"`, with the extras installed now;
+  `pip install --upgrade "<name>[extras] @ git+https://github.com/<repository>.git"`, with the extras installed now,
+  then the same with `--force-reinstall --no-deps` (an upgrade leaves a copy of the same version number alone);
   a copy not installed with git (the Windows installer's) takes GitHub's archive of the new commit instead,
   `pip install --upgrade "<name>[extras] @ https://github.com/<repository>/archive/<commit>.zip"`, which needs no
   git on the PC (pip records that address, so the next check knows the commit).
@@ -292,7 +293,11 @@ def steps(states) -> list:
             out.append(["git", "-C", str(s.root), "pull", "--ff-only"])
         elif s.source == "package":
             git_ok = from_git(s.program) and shutil.which("git")
-            out.append([python(), "-m", "pip", "install", "--upgrade", requirement(s.program, "" if git_ok else s.latest)])
+            req = requirement(s.program, "" if git_ok else s.latest)
+            out.append([python(), "-m", "pip", "install", "--upgrade", req])
+            # and the program itself put in again: pip's upgrade leaves a copy of the same version number as it is,
+            # whatever its commit, so commits between versions never arrived (17 Dec 2026)
+            out.append([python(), "-m", "pip", "install", "--force-reinstall", "--no-deps", req])
     return out
 
 
