@@ -536,13 +536,16 @@ class BrainExplorer(QMainWindow):
     def __init__(self, items: list, atlas: A.Atlas, channels: list, colours: dict, spacing_um: float = 0.0,
                  voxel_um: float = 20.0, fill: str = "nearest", tissue_channel: Optional[str] = None,
                  name: str = "brain", parent=None, auto_build: bool = True, cell_options=None,
-                 embedded: bool = False, measured=None, plots=None) -> None:
+                 embedded: bool = False, measured=None, plots=None, atlas_name: str = "",
+                 switch_atlas=None) -> None:
         super().__init__(parent)
         if embedded:                          # a tab of the atlas window's (AtlasWindow._explore), not a window
             self.setWindowFlags(Qt.Widget)
         self.cell_options = cell_options      # the atlas window's measuring options (a callable), for the cells
         self.measured = measured              # the atlas window's measured_rows(then): the regions colored by a measure
         self.plots = plots                    # the atlas window's Plots and summary (its Plots tab), or None
+        self.atlas_name = atlas_name          # the atlas's name (A.ATLASES), for the Atlas box
+        self.switch_atlas = switch_atlas      # switch_atlas(name): the atlas window's atlas changed (it rebuilds this)
         self._heat = None                     # HeatAtlas: the atlas with each region in its measure's color
         self._heat_rows = None                # (rows, options, spacing) measured
         self._cells = None                    # the positive cells found: {"ap", "dv", "ml", "slide", "section", ...}
@@ -669,6 +672,17 @@ class BrainExplorer(QMainWindow):
         rl.addWidget(g_at)
         af = QFormLayout(g_at)
         st = _settings()
+        self.cmb_atlas = None
+        if self.switch_atlas is not None:       # the atlas window's own choice of atlas, made from here too
+            self.cmb_atlas = QComboBox()
+            for key, label in A.ATLASES.items():
+                self.cmb_atlas.addItem(label, key)
+            self.cmb_atlas.setCurrentIndex(max(0, self.cmb_atlas.findData(A.current_atlas(self.atlas_name))))
+            self.cmb_atlas.setToolTip("The atlas, as chosen in the Sections tab: another rebuilds the brain with it\n"
+                                      "(the placements stay; one not installed is offered for download first).")
+            self.cmb_atlas.setMinimumContentsLength(12)
+            self.cmb_atlas.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            self.cmb_atlas.activated.connect(lambda _i: self._atlas_chosen())
         self.chk_atlas = QCheckBox("Show the atlas")
         self.chk_atlas.setChecked(st.value("atlas/3d_show", True, type=bool))
         self.chk_atlas.setToolTip("Draw the atlas over the slices (untick to see the tissue alone).")
@@ -722,6 +736,8 @@ class BrainExplorer(QMainWindow):
         self.sld_alpha.valueChanged.connect(lambda v: (st.setValue("atlas/3d_opacity", int(v)), self._changed()))
         self.chk_names = QCheckBox("Names over the regions")
         self.chk_names.toggled.connect(lambda _: self._changed())
+        if self.cmb_atlas is not None:
+            af.addRow("Atlas", self.cmb_atlas)
         af.addRow(self.chk_atlas)
         af.addRow("Draw", self.cmb_overlay)
         af.addRow(self.w_heat)
@@ -1308,6 +1324,14 @@ class BrainExplorer(QMainWindow):
         for p in self.panels.values():
             p.look = None
         self._changed()
+
+    def _atlas_chosen(self) -> None:
+        """Another atlas chosen here: the atlas window's (which rebuilds this tab with it, once it is open); this
+        box shows this brain's atlas until then (and if the other is not opened after all)."""
+        name = self.cmb_atlas.currentData()
+        self.cmb_atlas.setCurrentIndex(max(0, self.cmb_atlas.findData(A.current_atlas(self.atlas_name))))
+        if name and name != A.current_atlas(self.atlas_name):
+            self.switch_atlas(name)
 
     def _atlas_controls(self) -> None:
         on = self.chk_atlas.isChecked()

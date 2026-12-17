@@ -1892,6 +1892,10 @@ class AtlasWindow(QMainWindow):
         self._fill_levels()
         self._show_placement()
         self._redraw_section()
+        # the brain in 3D, if one is open, rebuilt with this atlas (chosen in its tab or here): its outlines, names
+        # and measures are this window's atlas's
+        if any(w.atlas is not self.atlas for w in self._explorers) and self.items(placed_only=True):
+            QTimer.singleShot(0, self._explore)
 
     def _fill_levels(self) -> None:
         keep = self.cmb_level.currentData()
@@ -4099,7 +4103,8 @@ class AtlasWindow(QMainWindow):
                              fill=self.cmb_fill.currentData(), tissue_channel=self.cmb_auto_channel.currentText(),
                              name=self._series_name(), parent=self, auto_build=auto_build,
                              cell_options=self.options, embedded=True, measured=self.measured_rows,
-                             plots=self._plots)
+                             plots=self._plots, atlas_name=self.atlas_name,
+                             switch_atlas=lambda name: self._load_atlas(name, ask=True))
 
     def _explore(self, built=None, popup: bool = True) -> None:
         """Explore in 3D: a new explorer, in the window's 3-D tab (shown; the one there before closed) - or
