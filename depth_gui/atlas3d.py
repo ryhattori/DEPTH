@@ -124,6 +124,9 @@ class SliceView(ImageView):
         self._edges: list = []
         self._edge_rect = None
 
+    def _unsaved(self) -> list:
+        return [self._h, self._v]                               # the crosshair: on screen, not in saved pictures
+
     def set_cross(self, x: float, y: float) -> None:
         r = self.sceneRect()
         self._h.setLine(r.left(), y, r.right(), y)
@@ -501,9 +504,19 @@ class Brain3DView(QWidget):
 
     def picture(self, k: float = 1.0) -> Optional[QImage]:
         """The 3D view as drawn now - k times its size on screen, drawn again by the graphics card at that size -
-        or None where it cannot be drawn."""
+        without the slices' frames (on screen only), or None where it cannot be drawn."""
         if not self.available:
             return None
+        frames = self.item is not None and self.item.drawSliceFrames()
+        if frames:
+            self.item.setDrawSliceFrames(False)
+        try:
+            return self._picture(k)
+        finally:
+            if frames:
+                self.item.setDrawSliceFrames(True)
+
+    def _picture(self, k: float) -> Optional[QImage]:
         if k == 1.0:
             return self.quick.grabFramebuffer()
         from PySide6.QtCore import QEventLoop, QSize                 # noqa: PLC0415
@@ -2343,7 +2356,7 @@ class BrainExplorer(QMainWindow):
 
     def view_picture(self, name: str) -> Optional[QImage]:
         """A view as it is shown now - its zoom and position, colors, outlines, names, the regions picked out and
-        the crosshair (a slice view), or the 3D view's drawing."""
+        the scale bar - or the 3D view's drawing; not the crosshair or the 3D view's slice frames."""
         k = self._save_scale()
         if name == "3d":
             return self.view3d.picture(k)

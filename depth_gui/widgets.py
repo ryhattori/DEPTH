@@ -816,6 +816,10 @@ class ImageView(QGraphicsView):
         vp = QRect(source) if source is not None else self.viewport().rect()
         d = k if deco is None else deco
         kept = []
+        for it in self._unsaved():                              # (the crosshair: on screen only)
+            if it.isVisible():
+                kept.append((it, "visible", True))
+                it.setVisible(False)
         for it in self.scene().items():                         # cosmetic lines k times wider, no screen caches
             if hasattr(it, "pen"):
                 pen = it.pen()
@@ -849,9 +853,15 @@ class ImageView(QGraphicsView):
                     it.setPen(old)
                 elif what == "transform":
                     it.setTransform(old)
+                elif what == "visible":
+                    it.setVisible(old)
                 else:
                     it.setCacheMode(old)
         return True
+
+    def _unsaved(self) -> list:
+        """The items drawn on screen but left out of saved pictures (render_image, save_vector)."""
+        return []
 
     def visible_rect(self) -> QRectF:
         """The part of the image on screen, in image pixels."""
