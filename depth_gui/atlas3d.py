@@ -354,6 +354,11 @@ class Brain3DView(QWidget):
         item.setTextureFormat(QImage.Format_ARGB32)
         item.createTextureData(images)
         d, h, w = extent_mm                                                 # AP, DV, ML
+        # Qt Graphs (6.11) crashes drawing an axis shorter than 1: one section's volume, 0.84 mm from front to
+        # back, took the program down (17 Dec 2026; anything under 1.0 did, a 0.03 mm one drew once scaled). The
+        # axes' units are only this volume's, so all three are scaled alike until the shortest is 1: the same picture.
+        k = max(1.0, 1.0 / max(min(d, h, w), 1e-6))
+        d, h, w = d * k, h * k, w * k
         self.graph.axisX().setRange(0.0, w)
         self.graph.axisY().setRange(-h, 0.0)
         self.graph.axisZ().setRange(0.0, d)
