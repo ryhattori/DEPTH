@@ -198,12 +198,14 @@ class SliceView(ImageView):
 
 
 def _save_button(tip: str) -> QToolButton:
-    """A small 'Save...' button for a view's title row."""
+    """A small 'Save image...' button for a view's title row, drawn as a button (widgets.py: saveImageButton) - a bare
+    'Save...' in the title's text did not look like one (17 Dec 2026, user)."""
     b = QToolButton()
-    b.setText("Save...")
+    b.setText("Save image...")
+    b.setObjectName("saveImageButton")
     b.setToolTip(tip + " - its zoom and position, colors, outlines, names and the regions picked out - as\n"
                  "a PNG or TIFF image.")
-    b.setAutoRaise(True)
+    b.setCursor(Qt.PointingHandCursor)
     return b
 
 

@@ -274,6 +274,12 @@ QToolButton#manualButton {{
     padding: 1px 10px; margin: 2px 6px; color: {TEXT};
 }}
 QToolButton#manualButton:hover {{ background: {ACCENT}; border-color: {ACCENT}; color: #0d1117; }}
+QToolButton#saveImageButton {{
+    background: {SURFACE}; border: 1px solid {BORDER_HI}; border-radius: 4px; padding: 2px 10px; color: {TEXT};
+}}
+QToolButton#saveImageButton:hover:!disabled {{ background: #2b3138; border-color: {ACCENT}; }}
+QToolButton#saveImageButton:pressed {{ background: #171b20; }}
+QToolButton#saveImageButton:disabled {{ color: {TEXT_OFF}; background: #1b1f24; border-color: {BORDER}; }}
 QPushButton#updatesButton {{
     background: transparent; border: 1px solid {BORDER_HI}; border-radius: 4px;
     padding: 1px 10px; margin: 2px 0px 2px 6px; color: {TEXT}; min-height: 0px;
