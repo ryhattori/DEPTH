@@ -217,7 +217,9 @@ else:
 
     check("a folder in two worker processes = in one, to the last bit; the device recorded",
           one is not None and one == twop and one["depth"]["device"] == "cpu" and len(one["slices"]) == 8,
-          "" if one is None or twop is None else differs(one, twop))
+          "" if one is None or twop is None else
+          differs(one, twop) + ("" if one == twop else "; one worker again: " + (differs(one, cli("--workers", "1") or {})
+                                                                                  or "the same as the first")))
     try:
         import onnx
     except ImportError:

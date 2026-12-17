@@ -1,5 +1,7 @@
 # Every test suite (tests/run_all.py) on Linux and macOS - the systems DEPTH is installed on with pip; the
-# Windows installer's copy is tested on Windows by hand. Each system's table of suites is on the run's page.
+# Windows installer's copy is tested on Windows by hand. Each with the versions the installer pins
+# (installer/constraints.txt: the environment DEPTH is tested in) and with the newest ones pip gives a new user.
+# Each job's table of suites is on the run's page.
 name: tests
 
 on:
@@ -18,13 +20,14 @@ concurrency:
 
 jobs:
   test:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.os }}, ${{ matrix.deps }} versions
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        deps: [pinned, newest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -41,23 +44,25 @@ jobs:
       - name: DEPTH and its windows
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[gui]"
+          if [ "${{ matrix.deps }}" = pinned ]; then python -m pip install -c installer/constraints.txt -e ".[gui]"
+          else python -m pip install -e ".[gui]"; fi
+          python -c "import numpy, numba, scipy, onnxruntime, PySide6; print('numpy', numpy.__version__, '| numba', numba.__version__, '| scipy', scipy.__version__, '| onnxruntime', onnxruntime.__version__, '| PySide6', PySide6.__version__)" | tee -a "$GITHUB_STEP_SUMMARY"
       # The readers of microscope files, one at a time: one without a build for this system is reported, and the
       # suites still run (they need none of them).
       - name: Microscope file readers
         shell: bash
         run: |
           for pkg in "pylibCZIrw>=3.5" "nd2>=0.10" "readlif>=0.6" "slideio>=2.6" imagecodecs; do
-            if python -m pip install -q "$pkg"; then echo "| $pkg | ✅ installed |" >> readers.md
+            if python -m pip install -q $([ "${{ matrix.deps }}" = pinned ] && echo "-c installer/constraints.txt") "$pkg"; then echo "| $pkg | ✅ installed |" >> readers.md
             else echo "| $pkg | ❌ no build for this system |" >> readers.md; fi
           done
-          { echo "### Microscope file readers on ${{ matrix.os }}"; echo; echo "| package | |"; echo "|---|---|"; cat readers.md; echo; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Microscope file readers on ${{ matrix.os }} (${{ matrix.deps }} versions)"; echo; echo "| package | |"; echo "|---|---|"; cat readers.md; echo; } >> "$GITHUB_STEP_SUMMARY"
       - name: Tests
         run: python tests/run_all.py
       - name: Logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-logs-${{ matrix.os }}
+          name: test-logs-${{ matrix.os }}-${{ matrix.deps }}
           path: test-logs/
           retention-days: 14
