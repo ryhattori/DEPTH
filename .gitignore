@@ -10,3 +10,4 @@ dist/
 !depth_registration/weights/**
 release/
 tools/docs/out/
+test-logs/
