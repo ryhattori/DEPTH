@@ -8,7 +8,7 @@ authors:
     affiliation: "University of Florida"
 repository-code: "https://github.com/ryhattori/DEPTH"
 license: GPL-3.0-or-later
-version: 1.0.0
+version: 1.0.1
 abstract: >-
   DEPTH (Damage-robust Estimation of Placement in Three-dimensional Histology)
   places images of mouse brain sections in the 3D brain atlas, lets you check and
