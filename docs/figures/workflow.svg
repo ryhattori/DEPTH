@@ -44,15 +44,18 @@
 <path d="M 101.0,253.192 C 97.15,249.925 89.45,252.103 90.0,259 C 90.22,265.171 97.7,266.986 101.0,264.9532 C 104.3,266.986 111.78,265.171 112.0,259 C 112.55,252.103 104.85,249.925 101.0,253.192 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
 <path d="M 73.0,278.192 C 69.15,274.925 61.45,277.103 62.0,284 C 62.22,290.171 69.7,291.986 73.0,289.9532 C 76.3,291.986 83.78,290.171 84.0,284 C 84.55,277.103 76.85,274.925 73.0,278.192 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
 <path d="M 101.0,278.192 C 97.15,274.925 89.45,277.103 90.0,284 C 90.22,290.171 97.7,291.986 101.0,289.9532 C 104.3,291.986 111.78,290.171 112.0,284 C 112.55,277.103 104.85,274.925 101.0,278.192 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
-<rect x="132.0" y="189" width="58" height="56" rx="6" fill="#15283f" stroke="#2b4563"/>
-<text x="139.0" y="203" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="start">CZI</text>
-<path d="M 161.0,215.552 C 155.4,210.8 144.2,213.968 145.0,224 C 145.32,232.976 156.2,235.616 161.0,232.6592 C 165.8,235.616 176.68,232.976 177.0,224 C 177.8,213.968 166.6,210.8 161.0,215.552 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
-<rect x="152.0" y="207" width="58" height="56" rx="6" fill="#15283f" stroke="#2b4563"/>
-<text x="159.0" y="221" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="start">ND2</text>
-<path d="M 181.0,233.552 C 175.4,228.8 164.2,231.968 165.0,242 C 165.32,250.976 176.2,253.616 181.0,250.6592 C 185.8,253.616 196.68,250.976 197.0,242 C 197.8,231.968 186.6,228.8 181.0,233.552 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
-<rect x="172.0" y="225" width="58" height="56" rx="6" fill="#15283f" stroke="#2b4563"/>
-<text x="179.0" y="239" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="start">TIFF</text>
-<path d="M 201.0,251.552 C 195.4,246.8 184.2,249.968 185.0,260 C 185.32,268.976 196.2,271.616 201.0,268.6592 C 205.8,271.616 216.68,268.976 217.0,260 C 217.8,249.968 206.6,246.8 201.0,251.552 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<rect x="128.0" y="183" width="58" height="56" rx="6" fill="#15283f" stroke="#2b4563"/>
+<text x="135.0" y="197" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="start">CZI</text>
+<path d="M 157.0,209.552 C 151.4,204.8 140.2,207.968 141.0,218 C 141.32,226.976 152.2,229.616 157.0,226.6592 C 161.8,229.616 172.68,226.976 173.0,218 C 173.8,207.968 162.6,204.8 157.0,209.552 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<rect x="145.0" y="198" width="58" height="56" rx="6" fill="#15283f" stroke="#2b4563"/>
+<text x="152.0" y="212" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="start">ND2</text>
+<path d="M 174.0,224.552 C 168.4,219.8 157.2,222.968 158.0,233 C 158.32,241.976 169.2,244.616 174.0,241.6592 C 178.8,244.616 189.68,241.976 190.0,233 C 190.8,222.968 179.6,219.8 174.0,224.552 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<rect x="162.0" y="213" width="58" height="56" rx="6" fill="#15283f" stroke="#2b4563"/>
+<text x="169.0" y="227" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="start">VSI</text>
+<path d="M 191.0,239.552 C 185.4,234.8 174.2,237.968 175.0,248 C 175.32,256.976 186.2,259.616 191.0,256.6592 C 195.8,259.616 206.68,256.976 207.0,248 C 207.8,237.968 196.6,234.8 191.0,239.552 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
+<rect x="179.0" y="228" width="58" height="56" rx="6" fill="#15283f" stroke="#2b4563"/>
+<text x="186.0" y="242" font-size="10" font-weight="400" fill="#7dc0ff" text-anchor="start">+ more</text>
+<path d="M 208.0,254.552 C 202.4,249.8 191.2,252.968 192.0,263 C 192.32,271.976 203.2,274.616 208.0,271.6592 C 212.8,274.616 223.68,271.976 224.0,263 C 224.8,252.968 213.6,249.8 208.0,254.552 Z" fill="#5b6878" stroke="#8fa0b3" stroke-width="1"/>
 <text x="144.0" y="318" font-size="12" font-weight="400" fill="#8b949e" text-anchor="middle">Slide images or one image</text>
 <text x="144.0" y="335" font-size="12" font-weight="400" fill="#8b949e" text-anchor="middle">per section, from any</text>
 <text x="144.0" y="352" font-size="12" font-weight="400" fill="#8b949e" text-anchor="middle">microscope or scanner</text>

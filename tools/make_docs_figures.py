@@ -166,8 +166,8 @@ def workflow() -> tuple:
     for r in range(4):
         for c in range(2):
             b.append(brain(sx + 17 + c * 28, sy + 36 + r * 25, 11, inner=False, width=1))
-    for k, name in enumerate(["CZI", "ND2", "TIFF"]):
-        fx, fy = x - 12 + k * 20, cy - 46 + k * 18
+    for k, name in enumerate(["CZI", "ND2", "VSI", "+ more"]):      # the formats: Opening your images
+        fx, fy = x - 16 + k * 17, cy - 52 + k * 15
         b.append(f'<rect x="{fx}" y="{fy}" width="58" height="56" rx="6" fill="#15283f" stroke="#2b4563"/>')
         b.append(text(fx + 7, fy + 14, name, 10, LIGHT, "start"))
         b.append(brain(fx + 29, fy + 35, 16, inner=False, width=1))
