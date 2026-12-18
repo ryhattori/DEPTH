@@ -173,6 +173,22 @@ else:
     except ValueError:
         refused = True
     check("a reading made by another DEPTH version is refused", refused)
+    if DM._complete(DM.bundled_dir()):
+        # A fresh install: nothing in the models folder yet, and read_image() called first, with no
+        # model_installed() before it - it installs the package's own weights itself (17 Dec 2026, a user's report).
+        import subprocess
+        fresh = Path(tempfile.mkdtemp(prefix="depth_fresh_models_"))
+        code = ("import numpy as np, depth_registration as D\n"
+                "yy, xx = np.mgrid[0:600, 0:800].astype(float)\n"
+                "blob = (((xx - 400) / 330) ** 2 + ((yy - 300) / 230) ** 2 <= 1).astype(np.float32) * 200.0\n"
+                "r = D.read_image(blob, 15.0)\n"
+                "print('read', D.models_dir(), sorted(r)[:2])\n")
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                           env={**os.environ, "DEPTH_MODELS": str(fresh),
+                                "PYTHONPATH": str(Path(__file__).resolve().parent.parent)})
+        check("read_image() on a fresh install, before anything else: the bundled weights installed first",
+              r.returncode == 0 and DM._complete(fresh / MD.MODEL_VERSION), (r.stdout + r.stderr)[-400:])
+        shutil.rmtree(fresh, ignore_errors=True)
     tiny = {1: blob, 2: blob, 3: blob}                               # read at a pixel size far too small: no tissue
     s = D.place_images(tiny, um_per_px={1: 15.0, 2: 0.2, 3: 0.01})["slices"]
     check("an image with no tissue at its pixel size placed unsure, its series with it",

@@ -33,8 +33,12 @@ IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".tif", ".tiff")
 
 
 def _models(folder=None) -> Path:
+    # With no folder given, model_installed() with no folder: it also copies the package's own weights into
+    # models_dir() on first use. Asked about models_dir() by name it only checks, so read_image() and the rest said
+    # "not in ..." on a fresh install until something else had called model_installed() (17 Dec 2026, a user's report).
+    installed = model_installed(None if not folder else folder)
     folder = Path(folder) if folder else models_dir()
-    if not model_installed(folder):
+    if not installed:
         raise FileNotFoundError(f"DEPTH's model (v{MODEL_VERSION}) is not in {folder}: download it with "
                                 "depth_registration.download_model() or python -m depth_registration --download")
     return folder
