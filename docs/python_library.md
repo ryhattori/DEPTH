@@ -21,6 +21,11 @@ One image per section, any size, 8/16-bit or float, fluorescence or bright field
 field is inverted automatically). Files are numbered by `_sNNN` in their names. Give the pixel size if
 you know it; without it the scale is estimated from the tissue.
 
+Number the sections in the order they were cut, from either end of the brain, and keep the true
+numbers where a section is missing, so that the gap is kept. If the order is not known, use
+`series="none"`. If any file has no `_sNNN` number, or two have the same one, `place_folder` places
+every section on its own.
+
 ## Options
 
 

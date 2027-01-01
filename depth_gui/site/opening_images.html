@@ -598,6 +598,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Order">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-section-per-image-number-the-files-in-cutting-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One section per image: number the files in cutting order
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1324,6 +1341,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Order">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-section-per-image-number-the-files-in-cutting-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One section per image: number the files in cutting order
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1521,6 +1555,22 @@ read is reported and left out.</p>
 <h2 id="order">Order<a class="headerlink" href="#order" title="Permanent link">&para;</a></h2>
 <p>The list's order is the order the sections were cut in. Files are sorted the way people
 number them (<code>s2</code> before <code>s10</code>); <em>Up</em> and <em>Down</em> move the selected line. Untick what you do not want.</p>
+<h3 id="one-section-per-image-number-the-files-in-cutting-order">One section per image: number the files in cutting order<a class="headerlink" href="#one-section-per-image-number-the-files-in-cutting-order" title="Permanent link">&para;</a></h3>
+<p>With one section in each image, give the files numbers in the order the sections were cut, for example
+<code>brain_s001.tif</code>, <code>brain_s002.tif</code>, <code>brain_s003.tif</code>:</p>
+<ul>
+<li><strong>Either end can come first.</strong> Section 1 can be the front (anterior) or the back (posterior) of the
+  brain. DEPTH finds out which way the numbers go; if you know, set <a href="placing.html"><em>Numbers run</em></a> under
+  <em>Options</em> in step 1.</li>
+<li><strong>The order matters.</strong> By default DEPTH lays the series on a smooth curve through the section
+  numbers, which corrects sections it misreads. Files in a mixed-up order work against that.</li>
+<li><strong>If the order is not known</strong>, set <em>Series</em> to <em>Each section on its own</em> under <em>Options</em> in step 1.</li>
+<li><strong>A missing section leaves no gap here.</strong> The window numbers the images by their place in the list.
+  The numbers in the file names only sort them. (The <a href="python_library.html#input">Python library</a> keeps
+  the numbers in the names, and so the gaps.)</li>
+</ul>
+<p>For slides with several sections, the order comes from where each section lies on the slide: see
+<a href="sections.html#mounting-the-sections">Mounting the sections</a>.</p>
 <h2 id="each-image-is">Each image is…<a class="headerlink" href="#each-image-is" title="Permanent link">&para;</a></h2>
 <p><img alt="Two kinds of image: a slide with several sections, which are found, numbered and put together from their pieces; and one section per image, where the files' order is the sections' order" class="diagram" src="figures/inputs.png" /></p>
 <p>Choose what one image holds. This applies to every image in the dialog.</p>

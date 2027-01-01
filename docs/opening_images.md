@@ -24,6 +24,24 @@ read is reported and left out.
 The list's order is the order the sections were cut in. Files are sorted the way people
 number them (`s2` before `s10`); *Up* and *Down* move the selected line. Untick what you do not want.
 
+### One section per image: number the files in cutting order
+
+With one section in each image, give the files numbers in the order the sections were cut, for example
+`brain_s001.tif`, `brain_s002.tif`, `brain_s003.tif`:
+
+- **Either end can come first.** Section 1 can be the front (anterior) or the back (posterior) of the
+  brain. DEPTH finds out which way the numbers go; if you know, set [*Numbers run*](placing.md) under
+  *Options* in step 1.
+- **The order matters.** By default DEPTH lays the series on a smooth curve through the section
+  numbers, which corrects sections it misreads. Files in a mixed-up order work against that.
+- **If the order is not known**, set *Series* to *Each section on its own* under *Options* in step 1.
+- **A missing section leaves no gap here.** The window numbers the images by their place in the list.
+  The numbers in the file names only sort them. (The [Python library](python_library.md#input) keeps
+  the numbers in the names, and so the gaps.)
+
+For slides with several sections, the order comes from where each section lies on the slide: see
+[Mounting the sections](sections.md#mounting-the-sections).
+
 ## Each image is…
 
 ![Two kinds of image: a slide with several sections, which are found, numbered and put together from their pieces; and one section per image, where the files' order is the sections' order](figures/inputs.png){ .diagram }

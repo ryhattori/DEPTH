@@ -51,6 +51,13 @@ directly. You choose which channels to keep and which one shows the tissue. Keep
 computer's internal SSD while you work: from a USB hard drive or a network share, opening them is much
 slower. ([Opening your images](docs/opening_images.md))
 
+> **The sections must be in the order they were cut**, starting from either end of the brain. DEPTH uses this order to
+> place them.
+> - **Several sections on a slide:** mount them in rows, left to right and then the next row, or in columns. They may
+>   lie at any angle. See [Mounting the sections](https://ryhattori.github.io/DEPTH/sections.html).
+> - **One section per image:** number the files in cutting order (`brain_s001.tif`, `brain_s002.tif`, …). See
+>   [Numbering the files](https://ryhattori.github.io/DEPTH/opening_images.html#one-section-per-image-number-the-files-in-cutting-order).
+
 <img src="docs/shots/open.png" width="70%" alt="The opening dialog: the image files with their size, pixel size and channels, and the choices for channels and import size">
 
 **2. Place the sections.** One click finds the sections and places each in the atlas: its position
