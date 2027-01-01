@@ -861,7 +861,8 @@ class Slide:
         files = sorted(Path(folder).glob("stitched_ch*.tif"))
         if not files:
             raise FileNotFoundError(f"no stitched_ch*.tif in {folder}")
-        slide = cls({channel_of(p) or _channel_name(p): p for p in files}, turn=turn)
+        from .importing import scan_px                         # noqa: PLC0415 - given in place of a wrong one
+        slide = cls({channel_of(p) or _channel_name(p): p for p in files}, scan_px(folder), turn=turn)
         slide.set_unmix(_unmix.read(folder))                   # the scan's bleed-through rule, if it has one
         return slide
 

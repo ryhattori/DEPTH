@@ -1635,21 +1635,22 @@ is found and placed by that. Parts a slide scanner did not image (pure black in 
 as no image.</p>
 <h2 id="pixel-size">Pixel size<a class="headerlink" href="#pixel-size" title="Permanent link">&para;</a></h2>
 <p><strong>Check the pixel size of every image before opening it.</strong> The placement and all measured areas depend on
-it, and DEPTH cannot tell that a file's value is wrong.</p>
-<p>The pixel size is taken from the file. <em>Pixel size of the images that do not say it</em>
+it, and DEPTH cannot tell that the value in an image's metadata is wrong.</p>
+<p>The pixel size is taken from the image's metadata. <em>Pixel size of the images that do not say it</em>
 appears only when an image does not carry one (most PNG and JPEG files): type it in micrometers per
 pixel.</p>
-<p>A file's own pixel size can be wrong: some programs keep the old value when they stitch or shrink an
+<p>The pixel size in the metadata can be wrong: some programs keep the old value when they stitch or shrink an
 image. Compare the value on each line with what your microscope gives. To correct it, tick <em>Use this
-pixel size instead of the files' own</em> and type the right one. It is used for every ticked image that has
+pixel size instead of the files' own</em> and type the right one. It is used for every ticked line that has
 a pixel size of its own, and the line then shows both, such as <code>0.65 µm/pixel (file says 1.3)</code>. Files that
 need different values are corrected one at a time, with the others unticked: open them, then open the
 set together. DEPTH remembers the correction for each image, and the image files are not changed.</p>
-<p>The areas of a FathomScan scan are opened as they are, with the pixel size of the microscope's
-calibration. It is shown on their lines, and the correction is not offered for them.</p>
+<p>The areas of a FathomScan scan carry the pixel size of the microscope's calibration. If that was off when
+the scan was made, correct it here in the same way. Measure the right value first, with <em>Check geometry</em> in
+FathomScan. The stitched files keep their old value, so other programs still read that one.</p>
 <p>If an image was already registered at another pixel size, DEPTH asks first, then finds and places its
-sections again. The earlier registration is kept beside the image, in its <code>_atlas</code> folder, as
-<code>atlas_registration_at_&lt;pixel size&gt;um.json</code>. Close the window that shows an image before correcting it.</p>
+sections again. The earlier registration is kept as <code>atlas_registration_at_&lt;pixel size&gt;um.json</code>, in the image's <code>_atlas</code> folder
+or the scanned area's own. Close the window that shows an image before correcting it.</p>
 <h2 id="file-formats">File formats<a class="headerlink" href="#file-formats" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

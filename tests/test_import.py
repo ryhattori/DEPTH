@@ -338,7 +338,7 @@ def main() -> int:
     asked = []
     QMessageBox.question = staticmethod(lambda *a, **k: (asked.append(a[2]), QMessageBox.No)[1])
     d4.accept()
-    check("registered at another size: asked first, and No stays in the dialog", len(asked) == 1 and "1 of these images was"
+    check("registered at another size: asked first, and No stays in the dialog", len(asked) == 1 and "1 of these slides was"
           in asked[0] and d4.result() != 1, str(asked))
     QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.Yes)
     d4.accept()
@@ -357,9 +357,86 @@ def main() -> int:
     area.mkdir(parents=True)
     importing._write_channels(area, {"385": section_image(), "473": section_image(seed=1)}, 1.6892, "scan")
     d6 = picker.SlidePicker(None, "open", str(TMP), (), [area.parent])
-    check("a scanned area shows its pixel size, and no correction is offered", d6.list.count() == 1
-          and "scanned area, 1.69 µm/pixel, channels 385, 473" in d6.list.item(0).text() and d6.box.isHidden(),
+    check("a scanned area shows its pixel size and can be corrected", d6.list.count() == 1
+          and "scanned area, 1.69 µm/pixel, channels 385, 473" in d6.list.item(0).text() and d6.box.isHidden()
+          and not d6.row_own.isHidden() and abs(d6.sp_own.value() - 1.6892) < 1e-9,
           d6.list.item(0).text() if d6.list.count() else "")
+    reg = area / importing.REGISTRATION
+    tifs = {x: (x.stat().st_mtime_ns, x.stat().st_size) for x in area.glob("stitched_ch*.tif")}
+
+    def register(um=None):
+        s_ = A.Slide.from_folder(area)
+        s_.um_per_px = um or s_.um_per_px
+        A.save_registration(reg, s_, [sec], A.DEFAULT_ATLAS)
+
+    def dialog(value=None, on=True):
+        d = picker.SlidePicker(None, "open", str(TMP), (), [area.parent])
+        if value:
+            d.chk_own.setChecked(True)
+            d.sp_own.setValue(value)
+        elif not on:
+            d.chk_own.setChecked(True)
+            d.chk_own.setChecked(False)
+        return d
+
+    register(1.5)                                               # an older registration, at another size than the files'
+    before = reg.read_bytes()
+    asked.clear()
+    QMessageBox.question = staticmethod(lambda *a, **k: (asked.append(a[2]), QMessageBox.Yes)[1])
+    d6.accept()
+    check("a scan left alone: not asked about, nothing written", d6.chosen() == [area.resolve()] and not asked
+          and reg.read_bytes() == before and not (area / importing.SCAN_PX).exists())
+    d = dialog(1.6892)
+    d.accept()
+    d.chosen()
+    check("ticked with the files' own value: nothing written either", not asked and reg.read_bytes() == before
+          and not (area / importing.SCAN_PX).exists())
+    reg.unlink()
+    register()
+
+    from PySide6.QtWidgets import QWidget
+    told = []
+    QMessageBox.information = staticmethod(lambda *a, **k: told.append(a[2]))
+    w = QWidget()
+    w.entries = [A.SlideEntry(area, None, [])]
+    w.show()
+    d = dialog(1.75)
+    d.accept()
+    check("open in a window: says so and changes nothing", len(told) == 1 and "Close the window" in told[0] and not asked
+          and d.result() != 1 and not (area / importing.SCAN_PX).exists() and reg.exists(), str(told))
+    w.close()
+    w.deleteLater()
+    d = dialog(1.75)
+    check("its line shows both", "1.75 µm/pixel (file says 1.689), channels 385" in d.list.item(0).text(),
+          d.list.item(0).text())
+    d.accept()
+    d.chosen()
+    gc.collect()
+    check("a scan corrected: asked, used, its registration kept, the files as they were", len(asked) == 1
+          and abs(A.Slide.from_folder(area).um_per_px - 1.75) < 1e-9 and not reg.exists()
+          and (area / "atlas_registration_at_1.689um.json").exists()
+          and tifs == {x: (x.stat().st_mtime_ns, x.stat().st_size) for x in area.glob("stitched_ch*.tif")}, str(asked))
+    register()
+    d = dialog()
+    d.accept()
+    d.chosen()
+    check("opened again: the correction and its registration stay, not asked again", len(asked) == 1 and reg.exists()
+          and "1.75 µm/pixel (file says 1.689)" in d.list.item(0).text()
+          and abs(A.load_registration(reg)[0].um_per_px - 1.75) < 1e-9)
+    gc.collect()
+    d = dialog(on=False)
+    d.accept()
+    d.chosen()
+    check("unticked: back to the files' own, asked first", len(asked) == 2 and not (area / importing.SCAN_PX).exists()
+          and abs(A.Slide.from_folder(area).um_per_px - 1.6892) < 1e-4 and not reg.exists()
+          and (area / "atlas_registration_at_1.75um.json").exists())
+    importing.set_scan_px(area, 1.75)
+    gc.collect()
+    for x in area.glob("stitched_ch*.tif"):
+        x.unlink()
+    importing._write_channels(area, {"385": section_image(), "473": section_image(seed=1)}, 1.75, "scan")
+    check("stitched again at the right size: the correction no longer applies", importing.scan_px(area) is None
+          and abs(A.Slide.from_folder(area).um_per_px - 1.75) < 1e-4)
     out = importing.import_channel_files(g.files, importing.channel_group_folder(g), None, um_per_px_set=0.9)
     check("one file per channel: the size given", abs(A.Slide.from_folder(out).um_per_px - 0.9) < 1e-6)
 

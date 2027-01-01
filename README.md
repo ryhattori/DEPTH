@@ -58,8 +58,8 @@ slower. ([Opening your images](docs/opening_images.md))
 > - **One section per image:** number the files in cutting order (`brain_s001.tif`, `brain_s002.tif`, …). See
 >   [Numbering the files](https://ryhattori.github.io/DEPTH/opening_images.html#one-section-per-image-number-the-files-in-cutting-order).
 
-> **The pixel size must be right.** DEPTH takes it from the image file, and the placement and every measured area depend
-> on it. Check the µm/pixel shown beside each image when you open it. If the file has none, or a wrong one (some programs
+> **The pixel size must be right.** DEPTH takes it from the image's metadata, and the placement and every measured area depend
+> on it. Check the µm/pixel shown beside each image when you open it. If the metadata has none, or a wrong one (some programs
 > leave the old value when they stitch or shrink an image), type the right one in the same dialog. See
 > [Pixel size](https://ryhattori.github.io/DEPTH/opening_images.html#pixel-size).
 

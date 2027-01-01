@@ -109,25 +109,26 @@ as no image.
 ## Pixel size
 
 **Check the pixel size of every image before opening it.** The placement and all measured areas depend on
-it, and DEPTH cannot tell that a file's value is wrong.
+it, and DEPTH cannot tell that the value in an image's metadata is wrong.
 
-The pixel size is taken from the file. *Pixel size of the images that do not say it*
+The pixel size is taken from the image's metadata. *Pixel size of the images that do not say it*
 appears only when an image does not carry one (most PNG and JPEG files): type it in micrometers per
 pixel.
 
-A file's own pixel size can be wrong: some programs keep the old value when they stitch or shrink an
+The pixel size in the metadata can be wrong: some programs keep the old value when they stitch or shrink an
 image. Compare the value on each line with what your microscope gives. To correct it, tick *Use this
-pixel size instead of the files' own* and type the right one. It is used for every ticked image that has
+pixel size instead of the files' own* and type the right one. It is used for every ticked line that has
 a pixel size of its own, and the line then shows both, such as `0.65 µm/pixel (file says 1.3)`. Files that
 need different values are corrected one at a time, with the others unticked: open them, then open the
 set together. DEPTH remembers the correction for each image, and the image files are not changed.
 
-The areas of a FathomScan scan are opened as they are, with the pixel size of the microscope's
-calibration. It is shown on their lines, and the correction is not offered for them.
+The areas of a FathomScan scan carry the pixel size of the microscope's calibration. If that was off when
+the scan was made, correct it here in the same way. Measure the right value first, with *Check geometry* in
+FathomScan. The stitched files keep their old value, so other programs still read that one.
 
 If an image was already registered at another pixel size, DEPTH asks first, then finds and places its
-sections again. The earlier registration is kept beside the image, in its `_atlas` folder, as
-`atlas_registration_at_<pixel size>um.json`. Close the window that shows an image before correcting it.
+sections again. The earlier registration is kept as `atlas_registration_at_<pixel size>um.json`, in the image's `_atlas` folder
+or the scanned area's own. Close the window that shows an image before correcting it.
 
 ## File formats
 

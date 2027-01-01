@@ -11,7 +11,7 @@ For the images it asks what the file cannot say:
                        with the same channels)
   the size             whole-slide files are often far finer than needed: each side halved, quartered, ...
   bright field         dark tissue on a bright ground (judged from the image unless said)
-  the pixel size       for the images that do not carry it, or in place of a wrong one
+  the pixel size       for the images that do not carry it, or in place of a wrong one (scans' too)
 """
 from __future__ import annotations
 
@@ -187,17 +187,18 @@ class SlidePicker(QDialog):
         bl.addWidget(self.row_px)
         self.chk_own = QCheckBox("Use this pixel size instead of the files' own")
         self.chk_own.setToolTip("For files that carry a wrong pixel size (some programs leave the old one when they\n"
-                                "stitch or shrink an image). It is used for every ticked image that has one of its own,\n"
-                                "and remembered for them. The files themselves are not changed.")
+                                "stitch or shrink an image) and FathomScan scans made while the calibration was off. It is\n"
+                                "used for every ticked line that has one of its own, and remembered for them. The files\n"
+                                "themselves are not changed.")
         self.sp_own = AW._spin(0.01, 100.0, 0.05, 4, " µm/pixel", "The pixel size of the image as it is in the file.")
         self.sp_own.setEnabled(False)
         self._own_touched = False                               # until then, each image keeps the one set for it before
         self.chk_own.toggled.connect(self._own_toggled)
         self.sp_own.valueChanged.connect(lambda _v: self._update())
         self.row_own = row(self.chk_own, self.sp_own, stretch_last=False)
-        bl.addWidget(self.row_own)
         self.box.setVisible(False)
         lay.addWidget(self.box)
+        lay.addWidget(self.row_own)                             # below the box: for scanned areas too
 
         self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         # Updates beside Manual, as in the window, when this is DEPTH itself (a host program, FathomScan, has its own)
@@ -340,7 +341,7 @@ class SlidePicker(QDialog):
             chans = [channel_of(x) or A._channel_name(x) for x in files]
             um = pixel_size_of(files[0]) if files else None
             px = f"{um:.3g} µm/pixel" if um else "pixel size not in the files"
-            self._item(f"{path.parent.name}/{path.name}    scanned area, {px}, channels {', '.join(chans)}", key, kind, None,
+            self._item(f"{path.parent.name}/{path.name}    scanned area, {px}, channels {', '.join(chans)}", key, kind, um,
                        0, None, path.resolve() in self._existing, str(path))
             return
         if self._has(f"{path.resolve()}|0"):
@@ -372,16 +373,16 @@ class SlidePicker(QDialog):
         it.setData(SCENE, scene)
         it.setData(INFO, info)
         it.setData(TEXT, it.text())
-        if kind in IMAGES and px:                               # set for it at an earlier import, in place of its own
-            it.setData(SET, importing.corrected_px(self._folder_of(it)))
+        if px:                                                  # set for it before, in place of its own
+            it.setData(SET, (importing.corrected_px if kind in IMAGES else importing.scan_px)(self._folder_of(it)))
         it.setToolTip(tip)
         self.list.addItem(it)
 
     @staticmethod
     def _folder_of(it) -> Path:
-        """The folder an image's slide is made in."""
+        """The folder an image's slide is made in, or a scanned area's own."""
         path = Path(it.data(KEY).rsplit("|", 1)[0])
-        return path if it.data(KIND) == "channels" else importing.slide_folder(path, int(it.data(SCENE)))
+        return path if it.data(KIND) in ("channels", "scan") else importing.slide_folder(path, int(it.data(SCENE)))
 
     def _own_toggled(self, on: bool) -> None:
         self._own_touched = True
@@ -391,10 +392,10 @@ class SlidePicker(QDialog):
     def _set_px(self, it):
         """The pixel size an image is given in place of its file's own, or None."""
         own = it.data(PX)
-        if not own or it.data(KIND) not in IMAGES:
+        if not own:
             return None
         v = float(self.sp_own.value()) if self.chk_own.isChecked() else None if self._own_touched else it.data(SET)
-        return v if v and abs(v - own) > 1e-4 * own else None   # (the spin box has four decimals)
+        return v if v and abs(v - own) > max(1e-4 * own, 5.1e-5) else None      # (the spin box has four decimals)
 
     def _px(self, it) -> float:
         """The pixel size an image is imported with, before any shrinking."""
@@ -405,7 +406,7 @@ class SlidePicker(QDialog):
         self.list.blockSignals(True)
         for i in range(self.list.count()):
             it = self.list.item(i)
-            if it.data(KIND) not in IMAGES or not it.data(PX):
+            if not it.data(PX):
                 continue
             text, v = it.data(TEXT), self._set_px(it) if it.checkState() == Qt.Checked else it.data(SET)
             if v:
@@ -422,17 +423,36 @@ class SlidePicker(QDialog):
         self.sp_own.interpretText()
         self.sp_px.interpretText()
         k = int(self.cmb_shrink.currentData())
-        old = [it for it in self._ticked() if it.data(KIND) in IMAGES
-               and importing.outdated_registration(self._folder_of(it), self._px(it) * k) is not None]
+        ticked = self._ticked()
+        scans = [it for it in ticked if self._corrects_scan(it)]
+        # an open window would save its registration, made at the old size, over the new one's
+        shown = {Path(e.folder).resolve() for w in QApplication.topLevelWidgets() if w.isVisible()
+                 for e in getattr(w, "entries", None) or []}
+        busy = [f"{f.parent.name}/{f.name}" for it in scans for f in [self._folder_of(it)] if f.resolve() in shown
+                and not self._same_as_set(it)]
+        if busy:
+            QMessageBox.information(self, "Another pixel size", f"Open in a window now: {', '.join(busy)}.\n\nClose the "
+                                    "window, then open the scan again with the new pixel size.")
+            return
+        old = [it for it in ticked if (it.data(KIND) in IMAGES or it in scans) and importing.outdated_registration(
+            self._folder_of(it), self._px(it) * (k if it.data(KIND) in IMAGES else 1)) is not None]
         if old:
             one = len(old) == 1
             if QMessageBox.question(
                     self, "Another pixel size",
-                    f"{len(old)} of these images {'was' if one else 'were'} registered to the atlas at another pixel "
+                    f"{len(old)} of these slides {'was' if one else 'were'} registered to the atlas at another pixel "
                     f"size.\n\nAt the new size {'its' if one else 'their'} sections are found and placed again. The "
-                    "earlier registration is kept beside the images, under another name.\n\nGo on?") != QMessageBox.Yes:
+                    "earlier registration is kept in the same folder, under another name.\n\nGo on?") != QMessageBox.Yes:
                 return
         super().accept()
+
+    def _corrects_scan(self, it) -> bool:
+        """A scanned area whose pixel size is given here, or was before. Any other scan is opened as it is."""
+        return it.data(KIND) == "scan" and bool(self._set_px(it) or it.data(SET))
+
+    def _same_as_set(self, it) -> bool:
+        v, was = self._set_px(it), it.data(SET)
+        return abs((v or 0.0) - (was or 0.0)) < 1e-6
 
     def _ticked(self) -> list:
         return [self.list.item(i) for i in range(self.list.count())
@@ -443,8 +463,8 @@ class SlidePicker(QDialog):
         images = [it for it in ticked if it.data(KIND) in IMAGES]
         self.box.setVisible(bool(images))
         self.row_px.setVisible(any(not it.data(PX) for it in images))
-        self.row_own.setVisible(any(it.data(PX) for it in images))
-        first = next((it for it in images if it.data(PX)), None)
+        self.row_own.setVisible(any(it.data(PX) for it in ticked))
+        first = next((it for it in ticked if it.data(PX)), None)
         if first is not None and not self.chk_own.isChecked():  # shows the first image's, and starts from it when ticked
             self.sp_own.blockSignals(True)
             self.sp_own.setValue(self._set_px(first) or float(first.data(PX)))
@@ -570,6 +590,12 @@ class SlidePicker(QDialog):
         n = 0
         for it in ticked:
             if it.data(KIND) == "scan":
+                if self._corrects_scan(it):
+                    try:
+                        importing.set_scan_px(self._folder_of(it), self._set_px(it))
+                    except OSError as exc:
+                        failed.append(f"{it.data(KEY)}: {exc}")
+                        continue
                 out.append(Path(it.data(KEY)))
                 continue
             path = Path(it.data(KEY).rsplit("|", 1)[0])
@@ -601,7 +627,7 @@ class SlidePicker(QDialog):
             n += 1
         if dlg is not None:
             dlg.setValue(len(images))
-        made = [f for f, it in zip(out, [t for t in ticked][:len(out)]) if it.data(KIND) in IMAGES]
+        made = [f for f in out if (Path(f) / importing.MARK).exists()]
         if made:                                                # the channel the window finds and places by
             written = importing.read_mark(made[0]).get("written") or []
             reg = importing.TISSUE if importing.TISSUE in written else self.cmb_reg.currentText()

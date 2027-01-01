@@ -655,7 +655,7 @@ def _volume_key(items: list, atlas, chans, voxel, fill, spacing, tissue, even) -
                 st = Path(src.paths[ch]).stat()
                 stamps.append([ch, str(src.paths[ch]), st.st_size, st.st_mtime_ns]
                               + ([src.unmix_of(ch)] if getattr(src, "unmix_of", lambda _c: None)(ch) else []))
-            parts.append([it.number, it.slide_index, int(src.turn), stamps, A.real_section(it.section).to_dict()])
+            parts.append([it.number, it.slide_index, int(src.turn), float(src.um_per_px), stamps, A.real_section(it.section).to_dict()])
         d = [parts, str(getattr(atlas, "folder", atlas)), list(chans), float(voxel), str(fill), float(spacing or 0.0),
              str(tissue), bool(even)]
         return hashlib.sha1(json.dumps(d, sort_keys=True, default=str).encode()).hexdigest()

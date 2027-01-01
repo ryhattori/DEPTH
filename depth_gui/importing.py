@@ -66,6 +66,41 @@ def _set_px(um_per_px_set: Optional[float]) -> dict:
 
 
 REGISTRATION = "atlas_registration.json"    # (atlaswindow.REGISTRATION_FILE)
+SCAN_PX = "pixel_size.json"                 # in a scanned area's folder: the pixel size given in place of its files'
+
+
+def _same_px(a: float, b: float) -> bool:
+    return abs(a - b) <= 1e-4 * max(a, b)
+
+
+def scan_px(folder) -> Optional[float]:
+    """The pixel size given for a scanned area in place of its stitched files' own (set_scan_px), or None. It holds
+    only while the files say what they said then: stitched again with the calibration put right, they are believed."""
+    from .compose import pixel_size_of                          # noqa: PLC0415
+    try:
+        d = json.loads((Path(folder) / SCAN_PX).read_text())
+        um, was = float(d["um_per_px"]), float(d["file_um_per_px"])
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    files = sorted(Path(folder).glob("stitched_ch*.tif"))
+    own = pixel_size_of(files[0]) if files else None
+    return um if um > 0 and own and _same_px(own, was) else None
+
+
+def set_scan_px(folder, um_per_px: Optional[float]) -> None:
+    """Give a scanned area a pixel size in place of its stitched files' own (None: theirs again). The files are not
+    changed; a registration made at another pixel size is kept under another name."""
+    from .compose import pixel_size_of                          # noqa: PLC0415
+    folder = Path(folder)
+    own = pixel_size_of(sorted(folder.glob("stitched_ch*.tif"))[0])
+    _set_registration_aside(folder, float(um_per_px or own))
+    f = folder / SCAN_PX
+    if um_per_px:
+        tmp = f.with_name(f.name + ".tmp")
+        tmp.write_text(json.dumps({"um_per_px": round(float(um_per_px), 6), "file_um_per_px": own}))
+        tmp.replace(f)
+    else:
+        f.unlink(missing_ok=True)
 
 
 def outdated_registration(folder, um_per_px: float) -> Optional[float]:
