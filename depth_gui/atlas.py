@@ -749,7 +749,7 @@ def slide_from_image(path, um_per_px: float, **how) -> Path:
     """A slide made from an image file of any microscope - a slide scanned elsewhere, or sections photographed: its
     channels written as stitched_ch<name>.tif (uint16, with the pixel size) into a folder beside it, so that it
     opens, is found and placed like a scan's (importing.import_image, which reads the file with readers.py;
-    `how`: its scene, shrink, channels, one_section, brightfield). `um_per_px` is used when the file does not
+    `how`: its scene, shrink, channels, one_section, brightfield, um_per_px_set). `um_per_px` is used when the file does not
     say its own. Kept: made again only when the image changes. Returns the folder."""
     from .importing import import_image                         # noqa: PLC0415
     return import_image(path, um_per_px, **how)

@@ -18,8 +18,9 @@ res = place_images({12: img12, 13: img13, 14: img14}, um_per_px=10.0)  # 2-D arr
 ## Input
 
 One image per section, any size, 8/16-bit or float, fluorescence or bright field (bright
-field is inverted automatically). Files are numbered by `_sNNN` in their names. Give the pixel size if
-you know it; without it the scale is estimated from the tissue.
+field is inverted automatically). Files are numbered by `_sNNN` in their names. Give the pixel size
+(`um_per_px`, in µm per pixel of the image as it is in the file): the library does not read it from the
+file. Without it the scale is estimated from the tissue, which is less certain.
 
 Number the sections in the order they were cut, from either end of the brain, and keep the true
 numbers where a section is missing, so that the gap is kept. If the order is not known, use

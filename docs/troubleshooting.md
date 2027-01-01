@@ -4,6 +4,7 @@
 |---|---|
 | "reading .czi files needs a package that is not installed" (or .nd2, .lif, .vsi) | install the package the message names, or `pip install "depth-registration[all] @ git+https://github.com/ryhattori/DEPTH.git"` |
 | the dialog asks for a pixel size | the file does not carry one: type it (µm per pixel). The placements' size and all areas depend on it |
+| areas or sizes are wrong by a constant factor | the file carries a wrong pixel size: open it again with [*Use this pixel size instead of the files' own*](opening_images.md#pixel-size) |
 | the channels are named c1, c2, ... | the file has no channel names: rename them in the dialog |
 | no sections are found, or the whole image is one section | the wrong channel is chosen under *Find and place the sections by*, or a bright-field image was read as fluorescence: set *Color images are* to *bright field* and open again |
 | two sections are joined, or one is split | select them and use *Split* or *Join*, or *Draw one…* |

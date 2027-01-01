@@ -11,6 +11,7 @@ import was told is kept in the folder's imported.json:
                 since the sections are found, and placed, by what is bright.
   channels      which of the file's channels were kept, and what each is called.
   shrink        each side 1/shrink of the file's (a 40x whole-slide file is far finer than the atlas needs).
+  um_per_px_set the pixel size the user gave in place of the file's own (a stitching program can leave a wrong one).
 
 A slide saved as one file per channel (slide1_DAPI.tif, slide1_GFP.tif, slide1_tdTom.tif) is made one slide too:
 channel_groups() finds the files named alike apart from a part that names a channel, check_channel_group() that
@@ -51,6 +52,45 @@ def read_mark(folder) -> dict:
         return dict(json.loads((Path(folder) / MARK).read_text()))
     except (OSError, ValueError):
         return {}
+
+
+def corrected_px(folder) -> Optional[float]:
+    """The pixel size the slide in `folder` was imported with in place of its file's own, or None."""
+    v = read_mark(folder).get("um_per_px_set")
+    return float(v) if v else None
+
+
+def _set_px(um_per_px_set: Optional[float]) -> dict:
+    """The mark's entry for a pixel size given in place of the file's: none, as in older marks, when none is."""
+    return {"um_per_px_set": round(float(um_per_px_set), 6)} if um_per_px_set else {}
+
+
+REGISTRATION = "atlas_registration.json"    # (atlaswindow.REGISTRATION_FILE)
+
+
+def outdated_registration(folder, um_per_px: float) -> Optional[float]:
+    """The pixel size of the registration kept in a slide's folder when it is not `um_per_px`, else None. Its
+    sections' boxes are in pixels and its placements in micrometers: neither holds for the image at another size."""
+    try:
+        was = float(json.loads((Path(folder) / REGISTRATION).read_text()).get("um_per_px") or 0.0)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    return was if was > 0 and abs(was - um_per_px) > 1e-4 * max(was, um_per_px) else None
+
+
+def _set_registration_aside(folder, um_per_px: float) -> None:
+    """A registration made at another pixel size renamed, so that the slide opens afresh; never deleted."""
+    was = outdated_registration(folder, um_per_px)
+    if was is None:
+        return
+    reg = Path(folder) / REGISTRATION
+    stem, k = f"{reg.stem}_at_{was:.4g}um", 1
+    to = reg.with_name(f"{stem}.json")
+    while to.exists():
+        k += 1
+        to = reg.with_name(f"{stem}_{k}.json")
+    reg.rename(to)
+    log.info("import: %s was registered at %.4g um/px, now %.4g: kept as %s", Path(folder).name, was, um_per_px, to.name)
 
 
 def is_one_section(folder) -> bool:
@@ -124,10 +164,11 @@ def inverted_grey(chans: dict) -> np.ndarray:
 
 def import_image(path, um_per_px: Optional[float] = None, scene: int = 0, shrink: int = 1,
                  channels: Optional[dict] = None, one_section: bool = False, brightfield: Optional[bool] = None,
-                 progress: Optional[Callable[[str], None]] = None) -> Path:
+                 progress: Optional[Callable[[str], None]] = None, um_per_px_set: Optional[float] = None) -> Path:
     """Make a slide of one image of a file; returns its folder.
 
-    um_per_px    the file's pixel size, used when the file does not say its own (a file's own always wins).
+    um_per_px    the file's pixel size, used when the file does not say its own.
+    um_per_px_set  the pixel size to use whatever the file says (a file's own can be wrong).
     scene        which of the file's images (readers.scenes).
     shrink       each side this many times smaller.
     channels     {the file's channel name: the name to give it}; channels not named are left out. None: all, as named.
@@ -140,18 +181,22 @@ def import_image(path, um_per_px: Optional[float] = None, scene: int = 0, shrink
     st = path.stat()
     stamp = {"version": VERSION, "source": str(path), "size": st.st_size, "mtime_ns": st.st_mtime_ns, "scene": int(scene),
              "shrink": int(shrink), "channels": channels, "one_section": bool(one_section),
-             "brightfield": brightfield, "um_per_px_given": round(float(um_per_px), 6) if um_per_px else None}
+             "brightfield": brightfield, "um_per_px_given": round(float(um_per_px), 6) if um_per_px else None,
+             **_set_px(um_per_px_set)}
     was = read_mark(out)
-    same = ("version", "size", "mtime_ns", "scene", "shrink", "channels", "brightfield", "um_per_px_given")
-    if was and all(was.get(k) == stamp[k] for k in same) and any(out.glob("stitched_ch*.tif")):
+    same = ("version", "size", "mtime_ns", "scene", "shrink", "channels", "brightfield", "um_per_px_given",
+            "um_per_px_set")
+    if was and all(was.get(k) == stamp.get(k) for k in same) and any(out.glob("stitched_ch*.tif")):
         if bool(was.get("one_section")) != bool(one_section):   # only how it is read changed: no pixels to rewrite
             was["one_section"] = bool(one_section)
             (out / MARK).write_text(json.dumps(was))
+        if was.get("um_per_px"):
+            _set_registration_aside(out, float(was["um_per_px"]))
         return out
     if progress:
         progress(f"reading {path.name}")
     chans, um_file, rgb = readers.read(path, scene, shrink)
-    um = (um_file or um_per_px or 1.0) * max(1, int(shrink))
+    um = (um_per_px_set or um_file or um_per_px or 1.0) * max(1, int(shrink))
     if channels is not None:
         chans = {str(new): chans[old] for old, new in channels.items() if old in chans}
         if not chans:
@@ -165,6 +210,7 @@ def import_image(path, um_per_px: Optional[float] = None, scene: int = 0, shrink
     _write_channels(out, chans, um, path.name, progress)
     stamp.update(um_per_px=round(float(um), 6), written=list(chans), made_brightfield=bool(bright))
     (out / MARK).write_text(json.dumps(stamp))
+    _set_registration_aside(out, um)
     return out
 
 
@@ -172,8 +218,16 @@ def _write_channels(out: Path, chans: dict, um: float, source: str, progress=Non
     """A slide's channels written into its folder as stitched_ch<name>.tif (uint16), replacing what was there."""
     import tifffile                                            # noqa: PLC0415
     out.mkdir(exist_ok=True)
-    for old in out.glob("stitched_ch*.tif"):
-        old.unlink()
+    moved = []
+    try:                                                        # all of them or none: one open in a window cannot go
+        for old in sorted(out.glob("stitched_ch*.tif")):
+            moved.append((old.replace(old.with_name(old.name + ".old")), old))
+    except OSError as exc:
+        for now, old in moved:
+            now.replace(old)
+        raise ValueError("it is open in DEPTH. Close its window, then open the image again") from exc
+    for now, _old in moved:
+        now.unlink()
     px_per_cm = 1e4 / float(um)
     for name, a in chans.items():
         if progress:
@@ -306,7 +360,8 @@ def check_channel_group(group: ChannelGroup) -> tuple:
 
 def import_channel_files(files: dict, folder, um_per_px: Optional[float] = None, shrink: int = 1,
                          channels: Optional[dict] = None, one_section: bool = False,
-                         progress: Optional[Callable[[str], None]] = None) -> Path:
+                         progress: Optional[Callable[[str], None]] = None,
+                         um_per_px_set: Optional[float] = None) -> Path:
     """Make one slide of files holding one channel each ({the channel's name: file}); returns its folder.
     A color file is taken as one channel saved in color: its brightest color at each pixel. The other arguments
     are import_image's. Kept: made again only when a file or any of these changes."""
@@ -318,13 +373,16 @@ def import_channel_files(files: dict, folder, um_per_px: Optional[float] = None,
         sources.append([n, str(p), st.st_size, st.st_mtime_ns])
     stamp = {"version": VERSION, "source": [s[1] for s in sources], "files": sources, "shrink": int(shrink),
              "channels": channels, "one_section": bool(one_section), "brightfield": False,
-             "um_per_px_given": round(float(um_per_px), 6) if um_per_px else None}
+             "um_per_px_given": round(float(um_per_px), 6) if um_per_px else None,
+             **_set_px(um_per_px_set)}
     was = read_mark(out)
-    same = ("version", "files", "shrink", "channels", "um_per_px_given")
-    if was and all(was.get(k) == stamp[k] for k in same) and any(out.glob("stitched_ch*.tif")):
+    same = ("version", "files", "shrink", "channels", "um_per_px_given", "um_per_px_set")
+    if was and all(was.get(k) == stamp.get(k) for k in same) and any(out.glob("stitched_ch*.tif")):
         if bool(was.get("one_section")) != bool(one_section):
             was["one_section"] = bool(one_section)
             (out / MARK).write_text(json.dumps(was))
+        if was.get("um_per_px"):
+            _set_registration_aside(out, float(was["um_per_px"]))
         return out
     chans, um_file = {}, None
     for n, p in files.items():
@@ -346,10 +404,11 @@ def import_channel_files(files: dict, folder, um_per_px: Optional[float] = None,
     shapes = {a.shape for a in chans.values()}
     if len(shapes) != 1 or len(next(iter(shapes))) != 2:
         raise ValueError(f"the files are not images of one size ({sorted(shapes)})")
-    um = (um_file or um_per_px or 1.0) * max(1, int(shrink))
+    um = (um_per_px_set or um_file or um_per_px or 1.0) * max(1, int(shrink))
     _write_channels(out, chans, um, ", ".join(p.name for p in files.values()), progress)
     stamp.update(um_per_px=round(float(um), 6), written=list(chans), made_brightfield=False, channel_files=True)
     (out / MARK).write_text(json.dumps(stamp))
+    _set_registration_aside(out, um)
     return out
 
 

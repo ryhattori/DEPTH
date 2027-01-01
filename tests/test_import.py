@@ -284,6 +284,78 @@ def main() -> int:
     check("opened: one slide of the three channels", len(got) == 1 and got[0].name == "slide1_channels_atlas"
           and len(A.Slide.from_folder(got[0]).channels) == 3, str(got))
 
+    print("a pixel size in place of the file's own")
+    pf = TMP / "pxfix"
+    pf.mkdir()
+    for i in (1, 2):
+        tifffile.imwrite(pf / f"im_s{i}.tif", section_image(seed=i), resolution=(1e4 / 1.3, 1e4 / 1.3),
+                         resolutionunit="CENTIMETER")
+    im1 = pf / "im_s1.tif"
+    f = importing.import_image(im1, None)
+    mark = importing.read_mark(f)
+    when = next(f.glob("stitched_ch*.tif")).stat().st_mtime_ns
+    importing.import_image(im1, None)
+    check("none given: the file's, marked as before, and not made again", abs(A.Slide.from_folder(f).um_per_px - 1.3) < 1e-4
+          and "um_per_px_set" not in mark and next(f.glob("stitched_ch*.tif")).stat().st_mtime_ns == when)
+    slide = A.Slide.from_folder(f)
+    sec = A.Section(1, (100, 100, 500, 700), 1.0)
+    A.save_registration(f / importing.REGISTRATION, slide, [sec], A.DEFAULT_ATLAS)
+    importing.import_image(im1, None)
+    check("the same pixel size: the registration stays", (f / importing.REGISTRATION).exists())
+    held = tifffile.memmap(str(next(f.glob("stitched_ch*.tif"))), mode="r")
+    n_files = len(list(f.glob("stitched_ch*")))
+    try:
+        importing.import_image(im1, None, um_per_px_set=0.65)
+        why = ""
+    except ValueError as exc:
+        why = str(exc)
+    if sys.platform == "win32":
+        check("open elsewhere: says so, nothing lost", "open in DEPTH" in why and (f / importing.REGISTRATION).exists()
+              and len(list(f.glob("stitched_ch*.tif"))) == n_files, why)
+    del held, slide
+    import gc
+    gc.collect()
+    importing.import_image(im1, None, um_per_px_set=0.65, shrink=2)
+    check("given: it wins over the file's, and shrinking scales it", abs(A.Slide.from_folder(f).um_per_px - 1.3) < 1e-6
+          and importing.corrected_px(f) == 0.65)
+    importing.import_image(im1, None, um_per_px_set=0.65)
+    kept = f / "atlas_registration_at_1.3um.json"
+    check("registered at another size: set aside, not deleted", abs(A.Slide.from_folder(f).um_per_px - 0.65) < 1e-6
+          and kept.exists() and not (f / importing.REGISTRATION).exists() and not list(f.glob("*.old")))
+    files = [im1, pf / "im_s2.tif"]
+    d4 = picker.SlidePicker(None, "open", str(pf), (), files)
+    t = [d4.list.item(i).text() for i in range(2)]
+    check("a corrected image keeps its correction when opened again, the other its file's own",
+          "0.65 µm/pixel (file says 1.3)" in t[0] and "(file says" not in t[1] and "1.3 µm/pixel" in t[1]
+          and not d4.row_own.isHidden() and d4.row_px.isHidden() and not d4.sp_own.isEnabled(), str(t))
+    d4.chk_own.setChecked(True)
+    check("ticked: starts from the first image's", abs(d4.sp_own.value() - 0.65) < 1e-9)
+    d4.sp_own.setValue(0.5)
+    t = [d4.list.item(i).text() for i in range(2)]
+    check("both lines show the new size", all("0.5 µm/pixel (file says 1.3)" in x for x in t), str(t))
+    A.save_registration(f / importing.REGISTRATION, A.Slide.from_folder(f), [sec], A.DEFAULT_ATLAS)
+    gc.collect()
+    asked = []
+    QMessageBox.question = staticmethod(lambda *a, **k: (asked.append(a[2]), QMessageBox.No)[1])
+    d4.accept()
+    check("registered at another size: asked first, and No stays in the dialog", len(asked) == 1 and "1 of these images was"
+          in asked[0] and d4.result() != 1, str(asked))
+    QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.Yes)
+    d4.accept()
+    got = d4.chosen()
+    check("opened: both slides at the size given", d4.result() == 1 and len(got) == 2
+          and all(abs(A.Slide.from_folder(g_).um_per_px - 0.5) < 1e-6 for g_ in got)
+          and (f / "atlas_registration_at_0.65um.json").exists())
+    gc.collect()
+    d5 = picker.SlidePicker(None, "open", str(pf), (), files)
+    d5.chk_own.setChecked(True)
+    d5.chk_own.setChecked(False)
+    got = d5.chosen()
+    check("ticked and unticked: back to the files' own", all(abs(A.Slide.from_folder(g_).um_per_px - 1.3) < 1e-4 for g_ in got)
+          and not any(importing.corrected_px(g_) for g_ in got))
+    out = importing.import_channel_files(g.files, importing.channel_group_folder(g), None, um_per_px_set=0.9)
+    check("one file per channel: the size given", abs(A.Slide.from_folder(out).um_per_px - 0.9) < 1e-6)
+
     print()
     print("FAILED: " + ", ".join(FAILED) if FAILED else "all passed")
     return 1 if FAILED else 0

@@ -15,7 +15,7 @@ slides to the SSD first, and move them back when you are done.
 
 *Add images…* takes image files; *Add a folder…* lists every image in a folder;
 files and folders can also be dropped on the list. Each line shows the image's size, its pixel size
-and its channels as the file gives them. A file that holds several images - the scenes of a slide
+and its channels as the file gives them. Check the pixel size here: it [must be right](#pixel-size). A file that holds several images - the scenes of a slide
 scanner's file, the positions of an acquisition - is listed image by image. A file that cannot be
 read is reported and left out.
 
@@ -108,9 +108,23 @@ as no image.
 
 ## Pixel size
 
+**Check the pixel size of every image before opening it.** The placement and all measured areas depend on
+it, and DEPTH cannot tell that a file's value is wrong.
+
 The pixel size is taken from the file. *Pixel size of the images that do not say it*
 appears only when an image does not carry one (most PNG and JPEG files): type it in micrometers per
-pixel. A file's own pixel size is always used when it has one.
+pixel.
+
+A file's own pixel size can be wrong: some programs keep the old value when they stitch or shrink an
+image. Compare the value on each line with what your microscope gives. To correct it, tick *Use this
+pixel size instead of the files' own* and type the right one. It is used for every ticked image that has
+a pixel size of its own, and the line then shows both, such as `0.65 µm/pixel (file says 1.3)`. Files that
+need different values are corrected one at a time, with the others unticked: open them, then open the
+set together. DEPTH remembers the correction for each image, and the image files are not changed.
+
+If an image was already registered at another pixel size, DEPTH asks first, then finds and places its
+sections again. The earlier registration is kept beside the image, in its `_atlas` folder, as
+`atlas_registration_at_<pixel size>um.json`. Close the window that shows an image before correcting it.
 
 ## File formats
 

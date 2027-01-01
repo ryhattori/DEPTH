@@ -1341,8 +1341,9 @@ per section and writes QuickNII / VisuAlign placements.</p>
 </code></pre></div>
 <h2 id="input">Input<a class="headerlink" href="#input" title="Permanent link">&para;</a></h2>
 <p>One image per section, any size, 8/16-bit or float, fluorescence or bright field (bright
-field is inverted automatically). Files are numbered by <code>_sNNN</code> in their names. Give the pixel size if
-you know it; without it the scale is estimated from the tissue.</p>
+field is inverted automatically). Files are numbered by <code>_sNNN</code> in their names. Give the pixel size
+(<code>um_per_px</code>, in µm per pixel of the image as it is in the file): the library does not read it from the
+file. Without it the scale is estimated from the tissue, which is less certain.</p>
 <p>Number the sections in the order they were cut, from either end of the brain, and keep the true
 numbers where a section is missing, so that the gap is kept. If the order is not known, use
 <code>series="none"</code>. If any file has no <code>_sNNN</code> number, or two have the same one, <code>place_folder</code> places

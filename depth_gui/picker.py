@@ -11,7 +11,7 @@ For the images it asks what the file cannot say:
                        with the same channels)
   the size             whole-slide files are often far finer than needed: each side halved, quartered, ...
   bright field         dark tissue on a bright ground (judged from the image unless said)
-  the pixel size       for the images that do not carry it
+  the pixel size       for the images that do not carry it, or in place of a wrong one
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ from . import atlaswindow as AW
 from . import importing, readers
 from .widgets import ProgressDialog, row
 
-KEY, KIND, PX, SCENE, INFO, FILES = (Qt.UserRole + i for i in range(6))
+KEY, KIND, PX, SCENE, INFO, FILES, TEXT, SET = (Qt.UserRole + i for i in range(8))
 IMAGES = ("image", "channels")      # the kinds of line made a slide here (a scan's area is one already)
 UPDATE_STATES = None                # the last update check's answer in this run (the window's Updates starts from it)
 UPDATING = False                    # an update started from here: the program is closing for it
@@ -185,6 +185,17 @@ class SlidePicker(QDialog):
         self.row_px = row(QLabel("Pixel size of the images that do not say it"), self.sp_px, stretch_last=False)
         self.row_px.setVisible(False)
         bl.addWidget(self.row_px)
+        self.chk_own = QCheckBox("Use this pixel size instead of the files' own")
+        self.chk_own.setToolTip("For files that carry a wrong pixel size (some programs leave the old one when they\n"
+                                "stitch or shrink an image). It is used for every ticked image that has one of its own,\n"
+                                "and remembered for them. The files themselves are not changed.")
+        self.sp_own = AW._spin(0.01, 100.0, 0.05, 4, " µm/pixel", "The pixel size of the image as it is in the file.")
+        self.sp_own.setEnabled(False)
+        self._own_touched = False                               # until then, each image keeps the one set for it before
+        self.chk_own.toggled.connect(self._own_toggled)
+        self.sp_own.valueChanged.connect(lambda _v: self._update())
+        self.row_own = row(self.chk_own, self.sp_own, stretch_last=False)
+        bl.addWidget(self.row_own)
         self.box.setVisible(False)
         lay.addWidget(self.box)
 
@@ -357,8 +368,68 @@ class SlidePicker(QDialog):
         it.setData(PX, px)
         it.setData(SCENE, scene)
         it.setData(INFO, info)
+        it.setData(TEXT, it.text())
+        if kind in IMAGES and px:                               # set for it at an earlier import, in place of its own
+            it.setData(SET, importing.corrected_px(self._folder_of(it)))
         it.setToolTip(tip)
         self.list.addItem(it)
+
+    @staticmethod
+    def _folder_of(it) -> Path:
+        """The folder an image's slide is made in."""
+        path = Path(it.data(KEY).rsplit("|", 1)[0])
+        return path if it.data(KIND) == "channels" else importing.slide_folder(path, int(it.data(SCENE)))
+
+    def _own_toggled(self, on: bool) -> None:
+        self._own_touched = True
+        self.sp_own.setEnabled(on)
+        self._update()
+
+    def _set_px(self, it):
+        """The pixel size an image is given in place of its file's own, or None."""
+        own = it.data(PX)
+        if not own or it.data(KIND) not in IMAGES:
+            return None
+        v = float(self.sp_own.value()) if self.chk_own.isChecked() else None if self._own_touched else it.data(SET)
+        return v if v and abs(v - own) > 1e-4 * own else None   # (the spin box has four decimals)
+
+    def _px(self, it) -> float:
+        """The pixel size an image is imported with, before any shrinking."""
+        return self._set_px(it) or it.data(PX) or float(self.sp_px.value())
+
+    def _label(self) -> None:
+        """Each image's line with the pixel size it will have, and its file's when that is another."""
+        self.list.blockSignals(True)
+        for i in range(self.list.count()):
+            it = self.list.item(i)
+            if it.data(KIND) not in IMAGES or not it.data(PX):
+                continue
+            text, v = it.data(TEXT), self._set_px(it) if it.checkState() == Qt.Checked else it.data(SET)
+            if v:
+                own = f", {it.data(PX):.3g} µm/pixel, channels "
+                head, sep, tail = text.rpartition(own)
+                if sep:
+                    text = f"{head}, {v:.4g} µm/pixel (file says {it.data(PX):.4g}), channels {tail}"
+            if text != it.text():
+                it.setText(text)
+        self.list.blockSignals(False)
+
+    def accept(self) -> None:
+        """Opening: asked first when slides were registered at another pixel size, since that work no longer fits."""
+        self.sp_own.interpretText()
+        self.sp_px.interpretText()
+        k = int(self.cmb_shrink.currentData())
+        old = [it for it in self._ticked() if it.data(KIND) in IMAGES
+               and importing.outdated_registration(self._folder_of(it), self._px(it) * k) is not None]
+        if old:
+            one = len(old) == 1
+            if QMessageBox.question(
+                    self, "Another pixel size",
+                    f"{len(old)} of these images {'was' if one else 'were'} registered to the atlas at another pixel "
+                    f"size.\n\nAt the new size {'its' if one else 'their'} sections are found and placed again. The "
+                    "earlier registration is kept beside the images, under another name.\n\nGo on?") != QMessageBox.Yes:
+                return
+        super().accept()
 
     def _ticked(self) -> list:
         return [self.list.item(i) for i in range(self.list.count())
@@ -369,6 +440,13 @@ class SlidePicker(QDialog):
         images = [it for it in ticked if it.data(KIND) in IMAGES]
         self.box.setVisible(bool(images))
         self.row_px.setVisible(any(not it.data(PX) for it in images))
+        self.row_own.setVisible(any(it.data(PX) for it in images))
+        first = next((it for it in images if it.data(PX)), None)
+        if first is not None and not self.chk_own.isChecked():  # shows the first image's, and starts from it when ticked
+            self.sp_own.blockSignals(True)
+            self.sp_own.setValue(self._set_px(first) or float(first.data(PX)))
+            self.sp_own.blockSignals(False)
+        self._label()
         if images:
             first = images[0].data(INFO)
             if tuple(first.channels) != self._table_for:
@@ -377,15 +455,16 @@ class SlidePicker(QDialog):
             self.lbl_channels.setText(f"{others} of the images have other channels: all of theirs are kept, as named "
                                       "in the file." if others else "")
             self.lbl_channels.setVisible(bool(others))
-            big = max(images, key=lambda it: it.data(INFO).shape[0] * it.data(INFO).shape[1]).data(INFO)
+            largest = max(images, key=lambda it: it.data(INFO).shape[0] * it.data(INFO).shape[1])
+            big, big_px = largest.data(INFO), self._set_px(largest) or largest.data(PX)
             if not self._shrink_touched:
-                want = importing.suggest_shrink(big.shape, big.um_per_px)
+                want = importing.suggest_shrink(big.shape, big_px)
                 self.cmb_shrink.blockSignals(True)
                 self.cmb_shrink.setCurrentIndex(max(0, self.cmb_shrink.findData(want)))
                 self.cmb_shrink.blockSignals(False)
             k = int(self.cmb_shrink.currentData())
             mb = big.shape[0] * big.shape[1] / (k * k) * 2 * max(1, len(big.channels)) / 1e6
-            px = f", {big.um_per_px * k:.3g} µm/pixel" if big.um_per_px else ""
+            px = f", {big_px * k:.3g} µm/pixel" if big_px else ""
             self.lbl_size.setText(f"the largest: {big.shape[1] // k} x {big.shape[0] // k}{px}, {mb:,.0f} MB on disk")
         ok = self.buttons.button(QDialogButtonBox.Ok)
         one = bool(self.cmb_kind.currentData()) and bool(images)
@@ -503,14 +582,16 @@ class SlidePicker(QDialog):
                     out.append(importing.import_channel_files(
                         it.data(FILES), path, it.data(PX) or float(self.sp_px.value()),
                         shrink=int(self.cmb_shrink.currentData()),
-                        channels=choice if tuple(sc.channels) == self._table_for else None, one_section=one))
+                        channels=choice if tuple(sc.channels) == self._table_for else None, one_section=one,
+                        um_per_px_set=self._set_px(it)))
                     n += 1
                     continue
                 out.append(A.slide_from_image(
                     path, it.data(PX) or float(self.sp_px.value()), scene=int(it.data(SCENE)),
                     shrink=int(self.cmb_shrink.currentData()),
                     channels=choice if tuple(sc.channels) == self._table_for else None,
-                    one_section=one, brightfield=self.cmb_bright.currentData()))
+                    one_section=one, brightfield=self.cmb_bright.currentData(),
+                    um_per_px_set=self._set_px(it)))
             except Exception as exc:                            # noqa: BLE001
                 AW.log.exception("import of %s failed", path)
                 failed.append(f"{path.name}: {exc}")

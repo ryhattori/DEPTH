@@ -1549,7 +1549,7 @@ slides to the SSD first, and move them back when you are done.</p>
 <h2 id="adding-images">Adding images<a class="headerlink" href="#adding-images" title="Permanent link">&para;</a></h2>
 <p><em>Add images…</em> takes image files; <em>Add a folder…</em> lists every image in a folder;
 files and folders can also be dropped on the list. Each line shows the image's size, its pixel size
-and its channels as the file gives them. A file that holds several images - the scenes of a slide
+and its channels as the file gives them. Check the pixel size here: it <a href="#pixel-size">must be right</a>. A file that holds several images - the scenes of a slide
 scanner's file, the positions of an acquisition - is listed image by image. A file that cannot be
 read is reported and left out.</p>
 <h2 id="order">Order<a class="headerlink" href="#order" title="Permanent link">&para;</a></h2>
@@ -1634,9 +1634,20 @@ bright-field image is given one more channel, <code>tissue</code> - its gray, in
 is found and placed by that. Parts a slide scanner did not image (pure black in the file) are treated
 as no image.</p>
 <h2 id="pixel-size">Pixel size<a class="headerlink" href="#pixel-size" title="Permanent link">&para;</a></h2>
+<p><strong>Check the pixel size of every image before opening it.</strong> The placement and all measured areas depend on
+it, and DEPTH cannot tell that a file's value is wrong.</p>
 <p>The pixel size is taken from the file. <em>Pixel size of the images that do not say it</em>
 appears only when an image does not carry one (most PNG and JPEG files): type it in micrometers per
-pixel. A file's own pixel size is always used when it has one.</p>
+pixel.</p>
+<p>A file's own pixel size can be wrong: some programs keep the old value when they stitch or shrink an
+image. Compare the value on each line with what your microscope gives. To correct it, tick <em>Use this
+pixel size instead of the files' own</em> and type the right one. It is used for every ticked image that has
+a pixel size of its own, and the line then shows both, such as <code>0.65 µm/pixel (file says 1.3)</code>. Files that
+need different values are corrected one at a time, with the others unticked: open them, then open the
+set together. DEPTH remembers the correction for each image, and the image files are not changed.</p>
+<p>If an image was already registered at another pixel size, DEPTH asks first, then finds and places its
+sections again. The earlier registration is kept beside the image, in its <code>_atlas</code> folder, as
+<code>atlas_registration_at_&lt;pixel size&gt;um.json</code>. Close the window that shows an image before correcting it.</p>
 <h2 id="file-formats">File formats<a class="headerlink" href="#file-formats" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
