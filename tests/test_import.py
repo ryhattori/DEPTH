@@ -353,6 +353,13 @@ def main() -> int:
     got = d5.chosen()
     check("ticked and unticked: back to the files' own", all(abs(A.Slide.from_folder(g_).um_per_px - 1.3) < 1e-4 for g_ in got)
           and not any(importing.corrected_px(g_) for g_ in got))
+    area = TMP / "scan_1" / "area1"
+    area.mkdir(parents=True)
+    importing._write_channels(area, {"385": section_image(), "473": section_image(seed=1)}, 1.6892, "scan")
+    d6 = picker.SlidePicker(None, "open", str(TMP), (), [area.parent])
+    check("a scanned area shows its pixel size, and no correction is offered", d6.list.count() == 1
+          and "scanned area, 1.69 µm/pixel, channels 385, 473" in d6.list.item(0).text() and d6.box.isHidden(),
+          d6.list.item(0).text() if d6.list.count() else "")
     out = importing.import_channel_files(g.files, importing.channel_group_folder(g), None, um_per_px_set=0.9)
     check("one file per channel: the size given", abs(A.Slide.from_folder(out).um_per_px - 0.9) < 1e-6)
 

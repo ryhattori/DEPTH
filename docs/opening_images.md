@@ -122,6 +122,9 @@ a pixel size of its own, and the line then shows both, such as `0.65 µm/pixel (
 need different values are corrected one at a time, with the others unticked: open them, then open the
 set together. DEPTH remembers the correction for each image, and the image files are not changed.
 
+The areas of a FathomScan scan are opened as they are, with the pixel size of the microscope's
+calibration. It is shown on their lines, and the correction is not offered for them.
+
 If an image was already registered at another pixel size, DEPTH asks first, then finds and places its
 sections again. The earlier registration is kept beside the image, in its `_atlas` folder, as
 `atlas_registration_at_<pixel size>um.json`. Close the window that shows an image before correcting it.

@@ -335,9 +335,12 @@ class SlidePicker(QDialog):
             key = str(path.resolve())
             if self._has(key):
                 return
-            from .compose import channel_of                    # noqa: PLC0415
-            chans = [channel_of(x) or A._channel_name(x) for x in sorted(path.glob("stitched_ch*.tif"))]
-            self._item(f"{path.parent.name}/{path.name}    scanned area, channels {', '.join(chans)}", key, kind, None,
+            from .compose import channel_of, pixel_size_of     # noqa: PLC0415
+            files = sorted(path.glob("stitched_ch*.tif"))
+            chans = [channel_of(x) or A._channel_name(x) for x in files]
+            um = pixel_size_of(files[0]) if files else None
+            px = f"{um:.3g} µm/pixel" if um else "pixel size not in the files"
+            self._item(f"{path.parent.name}/{path.name}    scanned area, {px}, channels {', '.join(chans)}", key, kind, None,
                        0, None, path.resolve() in self._existing, str(path))
             return
         if self._has(f"{path.resolve()}|0"):
